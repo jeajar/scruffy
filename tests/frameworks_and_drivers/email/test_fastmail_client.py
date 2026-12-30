@@ -1,11 +1,16 @@
 """Tests for FastMailClient."""
 
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from fastapi_mail import MultipartSubtypeEnum
 
+from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.frameworks_and_drivers.email.fastmail_client import FastMailClient
+from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 
 
 @pytest.fixture
@@ -96,79 +101,144 @@ class TestFastMailClientInitialization:
                     assert conn_config.USE_CREDENTIALS is False
 
 
+def _media(**changes):
+    return replace(
+        MediaInfoDTO(
+            available_since=datetime(2026, 12, 7, tzinfo=UTC),
+            available=True,
+            id=1,
+            poster="http://example.com/poster.jpg",
+            seasons=[],
+            size_on_disk=0,
+            title="Test Movie",
+        ),
+        **changes,
+    )
+
+
+@pytest.fixture
+def send(mock_settings, mock_fastmail):
+    """Send a notice through the real templates and return the message."""
+    mock_settings.seerr_url = "http://seerr.example.com/"
+
+    async def _send(kind, *args, **kwargs):
+        await getattr(FastMailClient(), f"send_{kind}_notice")(
+            "test@test.com", *args, **kwargs
+        )
+        mock_fastmail.send_message.assert_called_once()
+        return mock_fastmail.send_message.call_args[0][0]
+
+    return _send
+
+
 class TestFastMailClientSendMethods:
-    """Tests for FastMailClient send methods."""
+    """Tests for the emails as rendered."""
 
     @pytest.mark.asyncio
-    async def test_send_deletion_notice(
-        self, mock_settings, mock_fastmail, mock_template_env
-    ):
-        """Test send_deletion_notice sends email."""
+    async def test_reminder(self, send):
+        """Both versions say what goes, when, and how to keep it longer."""
+        message = await send(
+            "reminder", _media(), days_left=7, request_id=123, extension_days=5
+        )
+
+        day = date.today() + timedelta(days=7)
+        assert message.subject == (f"Test Movie will be deleted on {day:%B} {day.day}")
+        assert [str(r.email) for r in message.recipients] == ["test@test.com"]
+        assert message.multipart_subtype is MultipartSubtypeEnum.alternative
+        assert message.body.lstrip().startswith("<!doctype html>")
+        for body in (message.body, message.alternative_body):
+            assert "Test Movie" in body
+            assert f"{day:%A, %B} {day.day}" in body
+            assert "7 days left" in body
+            assert "5 more days" in body
+            assert "http://test.example.com/extend?request_id=123" in body
+            assert "available since December 7, 2026" in body
+
+    @pytest.mark.asyncio
+    async def test_reminder_singular_day(self, send):
+        message = await send(
+            "reminder", _media(), days_left=1, request_id=1, extension_days=1
+        )
+        for body in (message.body, message.alternative_body):
+            assert "1 day left" in body
+            assert "1 more day" in body
+            assert "1 days" not in body
+            assert "1 more days" not in body
+
+    @pytest.mark.asyncio
+    async def test_reminder_after_extension(self, send):
+        """A used extension is not offered again."""
+        message = await send(
+            "reminder",
+            _media(),
+            days_left=7,
+            request_id=1,
+            extended=True,
+            extension_days=7,
+        )
+        for body in (message.body, message.alternative_body):
+            assert "already been used" in body
+            assert "/extend" not in body
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("seasons", "label"),
+        [
+            ([2], "Season 2"),
+            ([1, 2], "Seasons 1, 2"),
+            ([0], "Specials"),
+            ([0, 1], "Season 1 and Specials"),
+        ],
+    )
+    @pytest.mark.parametrize("kind", ["reminder", "deletion"])
+    async def test_seasons(self, send, kind, seasons, label):
+        media = _media(title="The Wire", seasons=seasons)
+        args = (7, 1) if kind == "reminder" else (MediaType.TV, 1438)
+
+        message = await send(kind, media, *args)
+
+        assert message.subject.startswith(f"The Wire ({label}) ")
+        assert label in message.body
+        assert label in message.alternative_body
+
+    @pytest.mark.asyncio
+    async def test_deletion(self, send):
+        message = await send("deletion", _media(), MediaType.MOVIE, 278)
+
+        assert message.subject == "Test Movie was deleted"
+        for body in (message.body, message.alternative_body):
+            assert "http://seerr.example.com/movie/278" in body
+            assert "/extend" not in body
+
+    @pytest.mark.asyncio
+    async def test_deletion_without_tmdb_id_or_poster(self, send):
+        """Missing data leaves no dead link or broken image."""
+        message = await send("deletion", _media(poster=""), MediaType.MOVIE, None)
+
+        assert "seerr.example.com" not in message.body
+        assert "seerr.example.com" not in message.alternative_body
+        assert 'src=""' not in message.body
+
+    @pytest.mark.asyncio
+    async def test_titles_are_escaped(self, send):
+        """A title cannot add markup to the email, and plain text stays plain."""
+        message = await send(
+            "deletion", _media(title="<b>Tom</b> & Jerry"), MediaType.MOVIE, None
+        )
+
+        assert "&lt;b&gt;Tom&lt;/b&gt; &amp; Jerry" in message.body
+        assert "<b>Tom" not in message.body
+        assert "<b>Tom</b> & Jerry" in message.alternative_body
+
+    @pytest.mark.asyncio
+    async def test_nothing_sent_when_disabled(self, mock_settings, mock_fastmail):
+        mock_settings.email_enabled = False
         client = FastMailClient()
 
-        await client.send_deletion_notice(
-            "test@test.com", "Test Movie", "poster.jpg", days_left=0
-        )
+        await client.send_deletion_notice("test@test.com", _media(), MediaType.TV, 1)
+        await client.send_reminder_notice("test@test.com", _media(), 7, 1)
 
-        mock_fastmail.send_message.assert_called_once()
-        call_args = mock_fastmail.send_message.call_args[0][0]
-        assert call_args.subject == "Gone!: Test Movie"
-        assert [str(r.email) for r in call_args.recipients] == ["test@test.com"]
-
-    @pytest.mark.asyncio
-    async def test_titles_are_escaped(self, mock_settings, mock_fastmail):
-        """A title cannot add markup to the email."""
-        await FastMailClient().send_deletion_notice(
-            "test@test.com", "<b>Tom</b> & Jerry", "poster.jpg"
-        )
-
-        body = mock_fastmail.send_message.call_args[0][0].body
-        assert "&lt;b&gt;Tom&lt;/b&gt; &amp; Jerry" in body
-        assert "<b>Tom" not in body
-
-    @pytest.mark.asyncio
-    async def test_send_reminder_notice(
-        self, mock_settings, mock_fastmail, mock_template_env
-    ):
-        """Test send_reminder_notice sends email."""
-        client = FastMailClient()
-
-        await client.send_reminder_notice(
-            "test@test.com", "Test Movie", "poster.jpg", days_left=7, request_id=123
-        )
-
-        mock_fastmail.send_message.assert_called_once()
-        call_args = mock_fastmail.send_message.call_args[0][0]
-        assert call_args.subject == "Reminder: Test Movie"
-        assert [str(r.email) for r in call_args.recipients] == ["test@test.com"]
-
-    @pytest.mark.asyncio
-    async def test_send_deletion_notice_when_disabled(self):
-        """Test send_deletion_notice does nothing when email disabled."""
-        with patch(
-            "scruffy.frameworks_and_drivers.email.fastmail_client.settings"
-        ) as mock_settings:
-            mock_settings.email_enabled = False
-            client = FastMailClient()
-
-            # Should not raise
-            await client.send_deletion_notice(
-                "test@test.com", "Test Movie", "poster.jpg"
-            )
-
-    @pytest.mark.asyncio
-    async def test_send_reminder_notice_when_disabled(self):
-        """Test send_reminder_notice does nothing when email disabled."""
-        with patch(
-            "scruffy.frameworks_and_drivers.email.fastmail_client.settings"
-        ) as mock_settings:
-            mock_settings.email_enabled = False
-            client = FastMailClient()
-
-            # Should not raise
-            await client.send_reminder_notice(
-                "test@test.com", "Test Movie", "poster.jpg", days_left=7, request_id=123
-            )
+        mock_fastmail.send_message.assert_not_called()
 
 
 class TestFastMailClientTemplatePath:

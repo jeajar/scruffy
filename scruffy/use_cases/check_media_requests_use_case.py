@@ -234,6 +234,7 @@ class CheckMediaRequestsUseCase:
                         days_left=retention.days_left,
                         extended=is_extended,
                         reminder_sent=retention.notified,
+                        extension_days=extension_days,
                     ),
                 )
             )

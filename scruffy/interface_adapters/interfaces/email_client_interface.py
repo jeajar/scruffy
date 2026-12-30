@@ -6,6 +6,9 @@ on this interface only, not on the concrete FastMail-based client.
 
 from abc import ABC, abstractmethod
 
+from scruffy.domain.value_objects.media_type import MediaType
+from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
+
 
 class IEmailClient(ABC):
     """Abstract interface for sending transactional emails."""
@@ -17,7 +20,11 @@ class IEmailClient(ABC):
 
     @abstractmethod
     async def send_deletion_notice(
-        self, to_email: str, title: str, poster: str, days_left: int = 0
+        self,
+        to_email: str,
+        media: MediaInfoDTO,
+        media_type: MediaType,
+        tmdb_id: int | None,
     ) -> None:
         """Send deletion notice email."""
         ...
@@ -26,10 +33,12 @@ class IEmailClient(ABC):
     async def send_reminder_notice(
         self,
         to_email: str,
-        title: str,
-        poster: str,
+        media: MediaInfoDTO,
         days_left: int,
         request_id: int,
+        *,
+        extended: bool = False,
+        extension_days: int = 0,
     ) -> None:
         """Send reminder notice email."""
         ...

@@ -55,6 +55,7 @@ class DeleteMediaUseCase:
                 seasons=request.seasons,
                 title=media.title,
                 poster=media.poster,
+                tmdb_id=request.tmdb_id,
             )
         )
 
@@ -122,6 +123,8 @@ class DeleteMediaUseCase:
                     size_on_disk=0,
                     title=pending.title,
                 ),
+                pending.media_type,
+                pending.tmdb_id,
             )
         except Exception as e:
             logger.error(
