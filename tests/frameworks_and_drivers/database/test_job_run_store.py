@@ -58,3 +58,18 @@ def test_job_run_store_add_without_summary(_temp_db):
         rows = list(session.exec(select(JobRunModel)))
     assert len(rows) == 1
     assert rows[0].summary is None
+
+
+def test_list_runs_filters_by_job_type(_temp_db):
+    """The last run of a job is found however many other runs came after it."""
+    store = JobRunStore(get_engine())
+    store.add("process", True)
+    store.add("check", True)
+    store.add("check", False, "down")
+
+    runs, total = store.list_runs(limit=1, job_type="process")
+
+    assert total == 1
+    assert runs[0].job_type == "process"
+    assert runs[0].finished_at.tzinfo is not None
+    assert store.list_runs()[1] == 3

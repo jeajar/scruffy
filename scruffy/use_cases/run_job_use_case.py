@@ -82,7 +82,7 @@ class RunJobUseCase:
         return JobResultDTO(success, error, summary, results)
 
     def list_runs(
-        self, offset: int = 0, limit: int | None = 25
+        self, offset: int = 0, limit: int | None = 25, job_type: str | None = None
     ) -> tuple[list[JobRunDTO], int]:
         """Past runs, newest first, plus the total count."""
-        return self.job_run_repository.list_runs(offset, limit)
+        return self.job_run_repository.list_runs(offset, limit, job_type)

@@ -117,7 +117,7 @@ def create_app() -> FastAPI:
     templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
     app.state.templates = templates
 
-    # Mount static files (for serving images like scruffy.png)
+    # Mount static files (the app icon)
     app.mount(
         "/static",
         StaticFiles(directory=str(STATIC_DIR)),

@@ -24,10 +24,32 @@ export function Field({ label, help, ...props }: FieldProps) {
         {...props}
       />
       {help && (
-        <p id={`${id}-help`} className="mt-1 text-xs text-gray-500">
+        <p id={`${id}-help`} className="mt-1 text-xs text-gray-400">
           {help}
         </p>
       )}
     </div>
+  );
+}
+
+export function Checkbox({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex items-center gap-2 text-sm text-gray-300">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-4 w-4 rounded border-gray-600 bg-scruffy-darker"
+      />
+      {label}
+    </label>
   );
 }

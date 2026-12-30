@@ -138,6 +138,16 @@ def verify_session_token(token: str) -> PlexUser | None:
         return None
 
 
+def sign_pin(pin_id: int) -> str:
+    """Proof, kept in a cookie, that this browser started the sign-in for a PIN."""
+    return _sign_data(f"pin:{pin_id}")
+
+
+def verify_pin(pin_id: int, proof: str | None) -> bool:
+    """Whether the proof was issued for this PIN."""
+    return proof is not None and _verify_signature(f"pin:{pin_id}", proof)
+
+
 async def create_plex_pin() -> dict:
     """
     Create a Plex PIN for authentication.

@@ -8,7 +8,9 @@ const API_BASE = (
 function errorDetail(data: { detail?: unknown }): string | undefined {
   if (typeof data.detail === "string") return data.detail;
   // FastAPI validation errors: [{ msg, loc, ... }]
-  if (Array.isArray(data.detail)) return data.detail[0]?.msg;
+  if (Array.isArray(data.detail)) {
+    return data.detail[0]?.msg?.replace(/^Value error, /, "");
+  }
 }
 
 async function request<T>(
@@ -220,9 +222,13 @@ export interface PaginatedJobRunResponse {
 }
 
 /** A null page size means all runs; the API spells that as 0. */
-export const getJobRuns = (page: number, pageSize: number | null) =>
+export const getJobRuns = (
+  page: number,
+  pageSize: number | null,
+  jobType?: JobType
+) =>
   request<PaginatedJobRunResponse>(
-    `/api/admin/jobs?page=${page}&page_size=${pageSize ?? 0}`,
+    `/api/admin/jobs?page=${page}&page_size=${pageSize ?? 0}${jobType ? `&job_type=${jobType}` : ""}`,
     "Failed to fetch job runs"
   );
 

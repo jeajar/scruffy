@@ -19,7 +19,9 @@ class FastMailClient(IEmailClient):
         """Initialize email client. Uses settings_provider for DB-backed config, else env."""
         self._settings_provider = settings_provider
         templates_path = Path(__file__).parent.parent.parent / "templates"
-        self.template_env = Environment(loader=FileSystemLoader(templates_path))
+        self.template_env = Environment(
+            loader=FileSystemLoader(templates_path), autoescape=True
+        )
 
     def _get_config(self) -> dict:
         """Get email config from provider (DB + env) or fallback to env."""

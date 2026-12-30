@@ -1,9 +1,5 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/admin/settings/")({
-  component: SettingsIndexRedirect,
+  component: () => <Navigate to="/admin/settings/services" replace />,
 });
-
-function SettingsIndexRedirect() {
-  return <Navigate to="/admin/settings/schedules" />;
-}

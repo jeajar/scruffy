@@ -176,6 +176,24 @@ class TestScheduleCrud:
         )
         assert response.status_code == 422
 
+    def test_unrunnable_cron_is_rejected(self, client):
+        """A long enough expression the scheduler cannot run is not saved."""
+        body = {"job_type": "check", "cron_expression": "99 * * * *"}
+        response = client.post("/api/admin/schedules", json=body)
+        assert response.status_code == 422
+        assert "Invalid cron expression" in response.json()["detail"][0]["msg"]
+
+        body["cron_expression"] = "0 0 30 2 *"  # 30 February
+        assert client.post("/api/admin/schedules", json=body).status_code == 422
+
+        body["cron_expression"] = "0 */6 * * *"
+        schedule_id = client.post("/api/admin/schedules", json=body).json()["id"]
+        response = client.patch(
+            f"/api/admin/schedules/{schedule_id}",
+            json={"cron_expression": "0 4 * * 9"},
+        )
+        assert response.status_code == 422
+
     def test_get_schedule(self, client):
         """Test getting a single schedule by id."""
         create_resp = client.post(

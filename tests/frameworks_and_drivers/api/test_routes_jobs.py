@@ -165,6 +165,17 @@ class TestListJobRuns:
         assert data["page_size"] == 1
         assert len(data["items"]) == 1
 
+    def test_list_job_runs_filters_by_job_type(self, client):
+        """Test GET narrows both items and total to one job."""
+        record_job_run_sync("process", True, None)
+        record_job_run_sync("check", True, None)
+
+        data = client.get("/api/admin/jobs?page_size=1&job_type=process").json()
+
+        assert data["total"] == 1
+        assert data["items"][0]["job_type"] == "process"
+        assert client.get("/api/admin/jobs?job_type=nope").status_code == 422
+
     def test_list_job_runs_all_when_page_size_zero(self, client):
         """Test page_size=0 returns all items without limit."""
         for _ in range(4):

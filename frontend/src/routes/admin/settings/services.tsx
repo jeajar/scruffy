@@ -3,14 +3,8 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { SettingsCard } from "@/components/SettingsCard";
+import { Field } from "@/components/ui/field";
 import { useAdminSettings } from "@/hooks/useAdminSettings";
 import {
   testServiceConnection,
@@ -24,27 +18,14 @@ export const Route = createFileRoute("/admin/settings/services")({
 });
 
 function ServicesPage() {
-  const { settings } = useAdminSettings();
-
   return (
-    <Card className="bg-scruffy-dark border-gray-700 w-full">
-      <CardHeader>
-        <CardTitle className="text-white flex items-center gap-2">
-          <Server className="h-5 w-5" />
-          Services
-        </CardTitle>
-        <CardDescription>
-          Configure Seerr, Radarr, and Sonarr URLs and API keys.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {settings ? (
-          <ServicesForm saved={settings.services} />
-        ) : (
-          <div className="plex-spinner" />
-        )}
-      </CardContent>
-    </Card>
+    <SettingsCard
+      title="Services"
+      icon={Server}
+      description="Where Scruffy finds Seerr, Radarr and Sonarr. Save before testing: Test uses the saved values."
+    >
+      {(settings) => <ServicesForm saved={settings.services} />}
+    </SettingsCard>
   );
 }
 
@@ -71,7 +52,12 @@ function ServicesForm({ saved }: { saved: ServicesConfig }) {
           sonarr: changesFor("sonarr"),
         },
       },
-      { onSuccess: () => setUrls({}) }
+      {
+        onSuccess: () => {
+          setUrls({});
+          setApiKeys({});
+        },
+      }
     );
 
   const rowProps = (service: ServiceName) => ({
@@ -92,12 +78,8 @@ function ServicesForm({ saved }: { saved: ServicesConfig }) {
       {updateError && (
         <p className="text-sm text-red-400">{updateError.message}</p>
       )}
-      <Button
-        onClick={handleSave}
-        disabled={isUpdating}
-        className="bg-scruffy-teal hover:bg-scruffy-teal/90"
-      >
-        {isUpdating ? "Saving..." : "Save Services"}
+      <Button onClick={handleSave} disabled={isUpdating}>
+        {isUpdating ? "Saving..." : "Save"}
       </Button>
     </>
   );
@@ -126,43 +108,43 @@ function ServiceRow({
   const testMessage = test.error?.message ?? test.data?.message;
 
   return (
-    <div className="space-y-2">
-      <span className="block text-sm font-medium text-gray-300">{label}</span>
-      <div className="flex gap-2">
-        <Input
+    <fieldset className="space-y-2">
+      <legend className="font-medium text-white">{label}</legend>
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <Field
+          label="URL"
           type="url"
           value={url}
           onChange={(e) => onUrlChange(e.target.value)}
-          placeholder={`${label} URL`}
-          aria-label={`${label} URL`}
         />
-        <Input
+        <Field
+          label="API key"
           type="password"
           value={apiKey}
           onChange={(e) => onApiKeyChange(e.target.value)}
-          placeholder={apiKeySet ? "••••••••" : "API key"}
-          aria-label={`${label} API key`}
+          placeholder={apiKeySet ? "Leave blank to keep" : undefined}
           autoComplete="off"
         />
         <Button
           variant="outline"
-          size="sm"
           onClick={() => test.mutate()}
-          className="shrink-0 border-gray-600 text-gray-300 hover:bg-gray-700"
+          disabled={test.isPending}
+          className="h-10 border-gray-600"
         >
-          Test
+          {test.isPending ? "Testing..." : "Test"}
         </Button>
       </div>
       {testMessage && (
         <p
+          role="status"
           className={cn(
-            "text-sm",
+            "wrap-anywhere text-sm",
             test.data?.status === "ok" ? "text-green-400" : "text-red-400"
           )}
         >
           {testMessage}
         </p>
       )}
-    </div>
+    </fieldset>
   );
 }

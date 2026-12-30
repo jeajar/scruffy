@@ -6,7 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from scruffy.frameworks_and_drivers.api.app import create_app
-from scruffy.frameworks_and_drivers.api.auth import PlexUser, create_session_token
+from scruffy.frameworks_and_drivers.api.auth import (
+    PlexUser,
+    create_session_token,
+    sign_pin,
+)
 
 
 @pytest.fixture
@@ -49,7 +53,43 @@ def app_with_mock_container(mock_container):
 @pytest.fixture
 def client(app_with_mock_container):
     """Create test client."""
-    return TestClient(app_with_mock_container)
+    # As if this browser had started the sign-in for PIN 123
+    return TestClient(
+        app_with_mock_container, cookies={"scruffy_pin_123": sign_pin(123)}
+    )
+
+
+class TestPinOwnership:
+    """A PIN only signs in the browser that started it."""
+
+    @pytest.mark.parametrize("start", [("POST", "/auth/pin"), ("GET", "/auth/login")])
+    def test_only_the_starting_browser_gets_a_session(
+        self, app_with_mock_container, plex_user, start
+    ):
+        routes = "scruffy.frameworks_and_drivers.api.routes.auth"
+        pin = {"id": 777, "code": "ABCD", "auth_url": "https://app.plex.tv/auth"}
+        victim = TestClient(app_with_mock_container)
+        attacker = TestClient(app_with_mock_container)
+        with (
+            patch(f"{routes}.create_plex_pin", AsyncMock(return_value=pin)),
+            patch(
+                f"{routes}.check_plex_pin", AsyncMock(return_value=plex_user)
+            ) as plex,
+        ):
+            victim.request(*start)
+            # A proof for another PIN does not help
+            attacker.cookies.set("scruffy_pin_777", sign_pin(776))
+
+            stolen = attacker.post("/auth/check-pin?pin_id=777")
+            callback = attacker.get("/auth/callback?pin_id=777", follow_redirects=False)
+            plex.assert_not_called()
+            own = victim.post("/auth/check-pin?pin_id=777")
+
+        assert stolen.json()["authenticated"] is False
+        assert callback.headers["location"] == "/login?error=not_claimed"
+        assert "scruffy_session" not in attacker.cookies
+        assert own.json()["authenticated"] is True
+        assert "scruffy_session" in victim.cookies
 
 
 class TestAuthCallback:
@@ -179,7 +219,9 @@ class TestCheckPin:
         assert data["authenticated"] is True
         assert data["user"]["id"] == 42
         assert data["user"]["username"] == "testuser"
-        assert "session_token" in data
+        # The session is only in the HttpOnly cookie, out of reach of scripts
+        assert "session_token" not in data
+        assert "HttpOnly" in response.headers["set-cookie"]
         mock_container.seerr_gateway.user_imported_by_plex_id.assert_called_once_with(
             42
         )

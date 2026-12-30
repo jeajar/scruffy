@@ -116,6 +116,17 @@ class TestFastMailClientSendMethods:
         assert [str(r.email) for r in call_args.recipients] == ["test@test.com"]
 
     @pytest.mark.asyncio
+    async def test_titles_are_escaped(self, mock_settings, mock_fastmail):
+        """A title cannot add markup to the email."""
+        await FastMailClient().send_deletion_notice(
+            "test@test.com", "<b>Tom</b> & Jerry", "poster.jpg"
+        )
+
+        body = mock_fastmail.send_message.call_args[0][0].body
+        assert "&lt;b&gt;Tom&lt;/b&gt; &amp; Jerry" in body
+        assert "<b>Tom" not in body
+
+    @pytest.mark.asyncio
     async def test_send_reminder_notice(
         self, mock_settings, mock_fastmail, mock_template_env
     ):

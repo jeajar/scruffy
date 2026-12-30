@@ -1,9 +1,5 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/admin/schedules")({
-  component: AdminSchedulesRedirect,
+  component: () => <Navigate to="/admin/jobs" replace />,
 });
-
-function AdminSchedulesRedirect() {
-  return <Navigate to="/admin/settings/schedules" />;
-}
