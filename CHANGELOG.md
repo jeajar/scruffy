@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-30
+
 ### Added
 - Reminder emails show the deletion date, how many days an extension adds, and why the user is getting the email.
 - Deletion emails link to the media in Seerr to request it again.
