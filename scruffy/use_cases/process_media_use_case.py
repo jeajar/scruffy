@@ -104,6 +104,8 @@ class ProcessMediaUseCase:
         media = map_media_dto_to_entity(result.media)
         if result.retention.delete:
             return await self.delete_media_use_case.execute(request, media)
+        if result.retention.reminder_sent:
+            return False
         return await self.send_reminder_use_case.execute(
             request, media, result.retention.days_left
         )

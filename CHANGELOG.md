@@ -8,13 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- With email enabled, media is deleted only after a full reminder window has passed since its reminder was sent, however overdue it already is. A reminder that fails to send now postpones deletion. With email disabled, deletion stays on schedule and no reminder is recorded.
+- With email enabled, media is deleted only after a full reminder window has passed since its reminder was sent, however overdue it already is. A reminder that fails to send now postpones deletion. A reminder counts only for the current retention period, so re-downloaded media gets a new one. Reminders recorded by earlier versions are ignored: media already in its reminder window is emailed once more and gets a new window. With email disabled, deletion stays on schedule and no reminder is recorded.
 - A process run with any failed action is recorded as failed, with the failures listed in its summary. The CLI and sync task endpoints report it as failed.
 - Process runs started within one server no longer overlap.
 - The settings API rejects `reminder_days` that is not less than `retention_days`, and applies each update as a whole.
 
 ### Fixed
-- A failed Radarr/Sonarr deletion no longer removes the Seerr request, so the next run retries it.
+- A Radarr/Sonarr deletion that fails outright no longer removes the Seerr request, so the next run retries it.
 - The media list cache is cleared after a process run.
 - The database is opened and migrated once per process instead of on every read.
 - Corrected the "Seer" rename from 0.6.2 to "Seerr" (the actual name of Overseerr's successor). `SEER_URL`/`SEER_API_KEY` environment variables are now `SEERR_URL`/`SEERR_API_KEY`; existing `services.seer_*` admin settings are migrated to `services.seerr_*` on upgrade.

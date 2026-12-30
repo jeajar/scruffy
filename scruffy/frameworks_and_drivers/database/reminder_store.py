@@ -47,7 +47,7 @@ class ReminderStore(ReminderRepositoryInterface):
         )
         with Session(self.engine) as session:
             reminder = ReminderModel(request_id=request_id, user_id=user_id)
-            session.add(reminder)
+            session.merge(reminder)
             session.commit()
         logger.debug(
             "Reminder record added successfully",

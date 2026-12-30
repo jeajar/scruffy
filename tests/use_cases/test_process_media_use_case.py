@@ -375,7 +375,7 @@ async def test_execute_adds_to_needs_attention_when_reminder_already_sent(
 
     summary = await use_case.execute()
 
-    mock_send_reminder_use_case.execute.assert_called_once()
+    mock_send_reminder_use_case.execute.assert_not_called()
     assert len(summary["reminders_sent"]) == 0
     assert len(summary["needs_attention"]) == 1
     assert summary["needs_attention"][0]["title"] == "Already Reminded Movie"

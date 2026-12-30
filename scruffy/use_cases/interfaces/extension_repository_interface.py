@@ -1,6 +1,7 @@
 """Abstract interface for request extension persistence."""
 
 from abc import ABC, abstractmethod
+from datetime import datetime
 
 
 class ExtensionRepositoryInterface(ABC):
@@ -21,8 +22,8 @@ class ExtensionRepositoryInterface(ABC):
         pass
 
     @abstractmethod
-    def get_extended_request_ids(self) -> set[int]:
-        """Get all request IDs that have been extended."""
+    def get_extension_dates(self) -> dict[int, datetime]:
+        """Map each extended request ID to when it was extended (UTC)."""
         pass
 
     @abstractmethod

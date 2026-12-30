@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 import pytest
+from sqlalchemy import text
 
 from scruffy.frameworks_and_drivers.database.reminder_model import ReminderModel
 from scruffy.frameworks_and_drivers.database.reminder_store import ReminderStore
@@ -80,3 +81,27 @@ def test_get_reminder_dates_returns_only_reminded(store):
 
     assert set(result) == {1, 3}
     assert result[1].date() == datetime.now(UTC).date()
+
+
+def test_add_reminder_replaces_an_earlier_one(store, in_memory_engine):
+    """A new retention period can record a new reminder for the same request."""
+    from sqlmodel import Session
+
+    with Session(in_memory_engine) as session:
+        session.add(
+            ReminderModel(request_id=1, user_id=1, date_sent=datetime(2020, 1, 1))
+        )
+        session.commit()
+
+    store.add_reminder(request_id=1, user_id=1)
+
+    assert store.get_reminder_dates([1])[1].date() == datetime.now(UTC).date()
+
+
+def test_reminders_from_earlier_versions_are_ignored(store, in_memory_engine):
+    """Rows in the old table may record emails that were never sent."""
+    with in_memory_engine.begin() as conn:
+        conn.execute(text("CREATE TABLE remindermodel (request_id INTEGER)"))
+        conn.execute(text("INSERT INTO remindermodel VALUES (1)"))
+
+    assert store.get_reminder_dates([1]) == {}

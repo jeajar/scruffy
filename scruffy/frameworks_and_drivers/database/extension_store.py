@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable
+from datetime import datetime
 
 from sqlalchemy import Engine
 from sqlmodel import Session, SQLModel, select
@@ -75,17 +76,11 @@ class ExtensionStore(ExtensionRepositoryInterface):
         )
         return True
 
-    def get_extended_request_ids(self) -> set[int]:
-        """Get all request IDs that have been extended."""
+    def get_extension_dates(self) -> dict[int, datetime]:
+        """Map each extended request ID to when it was extended (UTC)."""
         with Session(self.engine) as session:
-            statement = select(RequestExtensionModel.request_id)
-            results = session.exec(statement).all()
-            ids = set(results)
-            logger.debug(
-                "Retrieved extended request IDs",
-                extra={"count": len(ids)},
-            )
-            return ids
+            rows = session.exec(select(RequestExtensionModel))
+            return {row.request_id: row.extended_at for row in rows}
 
     def get_extension_days(self) -> int:
         """Get the configured extension days (for retention calculation)."""

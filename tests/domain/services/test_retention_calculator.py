@@ -219,34 +219,41 @@ def _media(age_days):
     )
 
 
+def _days_ago(days):
+    return None if days is None else datetime.now(UTC) - timedelta(days=days)
+
+
 @pytest.mark.parametrize(
-    ("age", "notified_days_ago", "extension", "verdict", "days_left"),
+    ("age", "reminded", "extended", "verdict", "days_left"),
     [
-        (100, None, 0, Verdict.REMIND, 7),  # overdue, never told: full window
-        (100, 0, 0, Verdict.REMIND, 7),
-        (100, 6, 0, Verdict.REMIND, 1),
-        (100, 7, 0, Verdict.DELETE, 0),
-        (30, 7, 0, Verdict.DELETE, 0),  # normal flow is unchanged
-        (26, 0, 0, Verdict.REMIND, 7),  # late first reminder
-        (100, 7, 7, Verdict.REMIND, 7),  # extension still counts when overdue
-        (100, 14, 7, Verdict.DELETE, 0),
+        (100, None, None, Verdict.REMIND, 7),  # overdue, never told: full window
+        (100, 0, None, Verdict.REMIND, 7),
+        (100, 6, None, Verdict.REMIND, 1),
+        (100, 7, None, Verdict.DELETE, 0),
+        (30, 7, None, Verdict.DELETE, 0),  # normal flow is unchanged
+        (26, 0, None, Verdict.REMIND, 7),  # late first reminder
+        # extended before the reminder: counted once, deleted on day 37
+        (30, None, 25, Verdict.REMIND, 7),
+        (37, 7, 32, Verdict.DELETE, 0),
+        # extended after the reminder, deleted on day 37
+        (30, 7, 5, Verdict.REMIND, 7),
+        (37, 14, 12, Verdict.DELETE, 0),
+        # already overdue when extended: still gets the extra days
+        (100, None, 0, Verdict.REMIND, 14),
+        (100, 7, 7, Verdict.REMIND, 7),
+        (100, 14, 14, Verdict.DELETE, 0),
+        # reminder from before this period: a new one is due
+        (30, 40, None, Verdict.REMIND, 7),
     ],
 )
-def test_notice_window(
-    retention_policy, age, notified_days_ago, extension, verdict, days_left
-):
-    """Deletion requires a full reminder window after the reminder was sent."""
-    sent = (
-        None
-        if notified_days_ago is None
-        else datetime.now(UTC) - timedelta(days=notified_days_ago)
-    )
-
+def test_notice_window(retention_policy, age, reminded, extended, verdict, days_left):
+    """Deletion requires a full reminder window after a current reminder."""
     result = RetentionCalculator(retention_policy).evaluate(
         _media(age),
-        extension_days=extension,
+        extension_days=0 if extended is None else 7,
+        extended_at=_days_ago(extended),
         notice_required=True,
-        notice_sent_at=sent,
+        notice_sent_at=_days_ago(reminded),
     )
 
     assert (result.verdict, result.days_left) == (verdict, days_left)

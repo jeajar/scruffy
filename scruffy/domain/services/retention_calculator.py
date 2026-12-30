@@ -21,6 +21,7 @@ class RetentionResult:
 
     verdict: Verdict
     days_left: int = 0
+    notified: bool = False  # a reminder was sent for the current period
 
     @property
     def remind(self) -> bool:
@@ -68,6 +69,7 @@ class RetentionCalculator:
         media: Media,
         extension_days: int = 0,
         *,
+        extended_at: datetime | None = None,
         notice_required: bool = False,
         notice_sent_at: datetime | None = None,
     ) -> RetentionResult:
@@ -75,32 +77,51 @@ class RetentionCalculator:
         Decide whether to keep, remind about, or delete media.
 
         extension_days pushes available_since forward. When notice_required,
-        media is only deleted once a full reminder window (plus any extension)
-        has passed since notice_sent_at, however overdue it already is.
+        media is only deleted once a full reminder window has passed since
+        notice_sent_at, however overdue it already is.
         """
         if not media.is_available() or media.available_since is None:
             return RetentionResult(Verdict.KEEP)
 
         policy = self._get_policy()
-        available_since = media.available_since + timedelta(days=max(extension_days, 0))
+        expires = media.available_since + timedelta(days=policy.retention_days)
+        window_opens = expires - timedelta(days=policy.reminder_days)
+        # A reminder from before this window belongs to an earlier period,
+        # e.g. the file was re-downloaded since.
+        if notice_sent_at and notice_sent_at.date() < window_opens.date():
+            notice_sent_at = None
+        notified = notice_sent_at is not None
+
+        extension_days = max(extension_days, 0)
+        available_since = media.available_since + timedelta(days=extension_days)
         days_left = policy.days_remaining(available_since)
 
         if not policy.should_remind(available_since):
-            return RetentionResult(Verdict.KEEP, days_left)
+            return RetentionResult(Verdict.KEEP, days_left, notified)
 
         if notice_required:
+            waited = 0
+            extra = 0
             # Calendar days, so a run a few seconds early does not add a day.
-            waited = (
-                (datetime.now(UTC).date() - notice_sent_at.date()).days
-                if notice_sent_at
-                else 0
-            )
-            days_left = max(days_left, policy.reminder_days + extension_days - waited)
+            if notice_sent_at:
+                waited = (datetime.now(UTC).date() - notice_sent_at.date()).days
+            # The shifted date above already counts an extension. It also has
+            # to lengthen the notice window if it was granted after the
+            # reminder, or once the media was already overdue.
+            if extended_at and (
+                extended_at.date() > expires.date()
+                or (
+                    notice_sent_at is not None
+                    and extended_at.replace(tzinfo=None)
+                    > notice_sent_at.replace(tzinfo=None)
+                )
+            ):
+                extra = extension_days
+            days_left = max(days_left, policy.reminder_days + extra - waited)
 
-        unnotified = notice_required and notice_sent_at is None
-        if days_left <= 0 and not unnotified:
-            return RetentionResult(Verdict.DELETE, days_left)
-        return RetentionResult(Verdict.REMIND, days_left)
+        if days_left <= 0 and not (notice_required and not notified):
+            return RetentionResult(Verdict.DELETE, days_left, notified)
+        return RetentionResult(Verdict.REMIND, days_left, notified)
 
     @property
     def policy(self) -> RetentionPolicy:

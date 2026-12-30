@@ -33,19 +33,19 @@ def test_extend_request_idempotent(store):
     assert store.is_extended(1) is True
 
 
-def test_get_extended_request_ids(store):
-    """Test get_extended_request_ids returns all extended request IDs."""
+def test_get_extension_dates(store):
+    """Test get_extension_dates returns all extended request IDs."""
     store.extend_request(1, plex_user_id=100)
     store.extend_request(3, plex_user_id=100)
 
-    ids = store.get_extended_request_ids()
+    ids = set(store.get_extension_dates())
 
     assert ids == {1, 3}
 
 
-def test_get_extended_request_ids_empty(store):
-    """Test get_extended_request_ids returns empty set when none extended."""
-    ids = store.get_extended_request_ids()
+def test_get_extension_dates_empty(store):
+    """Test get_extension_dates returns empty set when none extended."""
+    ids = set(store.get_extension_dates())
 
     assert ids == set()
 

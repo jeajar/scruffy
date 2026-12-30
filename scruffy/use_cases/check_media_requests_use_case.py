@@ -56,12 +56,12 @@ class CheckMediaRequestsUseCase:
         logger.info("Checking media requests with retention info")
         request_dtos = await self.request_repository.get_requests()
 
-        # Get extended request IDs and extension_days for retention calculation
-        extended_ids: set[int] = set()
+        # Extensions, and extension_days for the retention calculation
+        extended: dict[int, datetime] = {}
         extension_days = 0
         if self.extension_repository is not None:
-            extended_ids, extension_days = await asyncio.gather(
-                asyncio.to_thread(self.extension_repository.get_extended_request_ids),
+            extended, extension_days = await asyncio.gather(
+                asyncio.to_thread(self.extension_repository.get_extension_dates),
                 asyncio.to_thread(self.extension_repository.get_extension_days),
             )
 
@@ -120,10 +120,11 @@ class CheckMediaRequestsUseCase:
 
         final_result = []
         for req, media_dto, media in available:
-            is_extended = req.request_id in extended_ids
+            is_extended = req.request_id in extended
             retention = retention_calculator.evaluate(
                 media,
                 extension_days=extension_days if is_extended else 0,
+                extended_at=extended.get(req.request_id),
                 notice_required=notices_enabled and bool(req.user_email),
                 notice_sent_at=sent_at.get(req.request_id),
             )
@@ -146,7 +147,7 @@ class CheckMediaRequestsUseCase:
                         delete=retention.delete,
                         days_left=retention.days_left,
                         extended=is_extended,
-                        reminder_sent=req.request_id in sent_at,
+                        reminder_sent=retention.notified,
                     ),
                 )
             )

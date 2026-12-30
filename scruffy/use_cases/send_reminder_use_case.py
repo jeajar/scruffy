@@ -32,19 +32,11 @@ class SendReminderUseCase:
     async def execute(
         self, request: MediaRequest, media: Media, days_left: int
     ) -> bool:
-        """Send a reminder if one is due. Returns True only if sent now.
+        """Send a reminder. Returns False if there is no way to deliver it.
 
-        The reminder is recorded only after a real send, because the record
-        is what permits deletion later.
+        The caller decides one is due. It is recorded only after a real send,
+        because the record is what permits deletion later.
         """
-        if await asyncio.to_thread(
-            self.reminder_repository.has_reminder, request.request_id
-        ):
-            logger.debug(
-                "Reminder already sent, skipping",
-                extra={"request_id": request.request_id},
-            )
-            return False
         if not request.user_email or not await asyncio.to_thread(
             self.notification_service.is_enabled
         ):
