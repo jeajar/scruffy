@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.9.0] - 2026-12-30
 
+### Security
+- A Plex sign-in now only works in the browser that started it. Before, anyone who guessed the number of a sign-in in progress could get that user's session. Open Scruffy at the address set in `APP_BASE_URL`: on phones, a sign-in started at another address no longer completes.
+- The session token is no longer included in the `/auth/check-pin` response, where scripts could read it.
+- Titles are escaped in emails.
+
 ### Added
 - Schedule presets (hourly, every 6 hours, daily, weekly), with "Custom" for a cron expression.
 - Requests, Jobs and Settings links in the top bar for admins.

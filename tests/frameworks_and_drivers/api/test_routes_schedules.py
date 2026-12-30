@@ -183,6 +183,9 @@ class TestScheduleCrud:
         assert response.status_code == 422
         assert "Invalid cron expression" in response.json()["detail"][0]["msg"]
 
+        body["cron_expression"] = "0 0 30 2 *"  # 30 February
+        assert client.post("/api/admin/schedules", json=body).status_code == 422
+
         body["cron_expression"] = "0 */6 * * *"
         schedule_id = client.post("/api/admin/schedules", json=body).json()["id"]
         response = client.patch(

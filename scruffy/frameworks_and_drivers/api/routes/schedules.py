@@ -31,9 +31,11 @@ router = APIRouter(prefix="/api/admin/schedules", tags=["admin", "schedules"])
 def _validate_cron(expression: str) -> str:
     """Reject what the scheduler could not run; it would only log a warning."""
     try:
-        CronTrigger.from_crontab(expression)
+        trigger = CronTrigger.from_crontab(expression)
     except ValueError as e:
         raise ValueError(f"Invalid cron expression: {e}") from e
+    if trigger.get_next_fire_time(None, datetime.now(UTC)) is None:
+        raise ValueError("Invalid cron expression: that date never occurs")
     return expression.strip()
 
 

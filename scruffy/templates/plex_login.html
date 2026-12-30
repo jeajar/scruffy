@@ -111,6 +111,7 @@
         let pollInterval = null;
         let pollCount = 0;
         const MAX_POLLS = 120;
+        const NOT_IMPORTED = 'Your Plex account is not imported on this server. Ask an admin to import users from Plex in Seerr.';
 
         function showState(state) {
             ['signin', 'waiting', 'error'].forEach(s => {
@@ -147,11 +148,13 @@
                     const data = await response.json();
 
                     if (data.authenticated) {
-                        // Set session cookie
-                        const secure = location.protocol === 'https:' ? '; secure' : '';
-                        document.cookie = `${data.cookie_name}=${data.session_token}; max-age=${data.max_age}; path=/${secure}; samesite=lax`;
-                        
                         window.location.href = '/';
+                        return;
+                    }
+                    if (data.error) {
+                        showState('error');
+                        document.getElementById('error-message').textContent =
+                            data.error === 'not_imported' ? NOT_IMPORTED : data.error;
                         return;
                     }
                 } catch (error) {
@@ -179,7 +182,7 @@
             document.getElementById('error-message').textContent = 'Please complete the Plex sign-in first.';
         } else if (urlError === 'not_imported') {
             showState('error');
-            document.getElementById('error-message').textContent = 'Your Plex account is not imported on this server. Ask an admin to import users from Plex in Overseerr.';
+            document.getElementById('error-message').textContent = NOT_IMPORTED;
         }
     </script>
 </body>

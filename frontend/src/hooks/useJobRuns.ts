@@ -14,6 +14,7 @@ import type { PageSize } from "@/hooks/usePageSize";
 
 const QUERY_KEY = ["admin", "jobs"];
 const POLL_MS = 2000;
+const MAX_WAIT_MS = 30 * 60_000;
 
 /** Past runs, newest first. Without a job type, runs of both jobs. */
 export function useJobRuns(
@@ -41,13 +42,18 @@ export function useRunJob() {
 
       const before = await lastRunId();
       await runScheduleNow(id);
+      const giveUpAt = Date.now() + MAX_WAIT_MS;
       while ((await lastRunId()) === before) {
+        // A server restart loses the run, and nothing would ever show up
+        if (Date.now() > giveUpAt)
+          throw new Error("No result after 30 minutes");
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       }
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ["media"] });
+      // Returned so the card stays "Running" until the new result is loaded
+      return queryClient.invalidateQueries({ queryKey: QUERY_KEY });
     },
   });
 }

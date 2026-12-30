@@ -2,7 +2,7 @@
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from scruffy.frameworks_and_drivers.api.auth import (
@@ -11,6 +11,8 @@ from scruffy.frameworks_and_drivers.api.auth import (
     check_plex_pin,
     create_plex_pin,
     create_session_token,
+    sign_pin,
+    verify_pin,
     verify_session_token,
 )
 from scruffy.frameworks_and_drivers.api.dependencies import ContainerDep
@@ -20,9 +22,35 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+PIN_MAX_AGE = 30 * 60
+
+
 def _cookie_secure(request: Request) -> bool:
     """Use Secure cookie only over HTTPS so dev (HTTP) works."""
     return request.url.scheme == "https"
+
+
+def _pin_cookie(pin_id: int) -> str:
+    # One per PIN, so sign-ins in several tabs don't replace each other
+    return f"scruffy_pin_{pin_id}"
+
+
+def _remember_pin(request: Request, response: Response, pin_id: int) -> None:
+    """Let this browser, and no other, turn the PIN into a session."""
+    response.set_cookie(
+        key=_pin_cookie(pin_id),
+        value=sign_pin(pin_id),
+        max_age=PIN_MAX_AGE,
+        path="/auth",
+        httponly=True,
+        samesite="lax",
+        secure=_cookie_secure(request),
+    )
+
+
+def _started_here(request: Request, pin_id: int) -> bool:
+    """PIN ids are guessable: without this, anyone could claim someone's sign-in."""
+    return verify_pin(pin_id, request.cookies.get(_pin_cookie(pin_id)))
 
 
 @router.get("/login", response_class=HTMLResponse)
@@ -39,7 +67,7 @@ async def login_page(request: Request):
         raise HTTPException(status_code=502, detail="Failed to connect to Plex")
 
     templates = request.app.state.templates
-    return templates.TemplateResponse(
+    response = templates.TemplateResponse(
         request,
         "plex_login.html",
         {
@@ -48,10 +76,12 @@ async def login_page(request: Request):
             "auth_url": pin_data["auth_url"],
         },
     )
+    _remember_pin(request, response, pin_data["id"])
+    return response
 
 
 @router.post("/pin")
-async def create_pin():
+async def create_pin(request: Request, response: Response):
     """
     Create a new Plex PIN for authentication (JSON API).
 
@@ -64,6 +94,7 @@ async def create_pin():
         logger.error("Failed to create Plex PIN", extra={"error": str(e)})
         raise HTTPException(status_code=502, detail="Failed to connect to Plex")
 
+    _remember_pin(request, response, pin_data["id"])
     return {
         "pin_id": pin_data["id"],
         "code": pin_data["code"],
@@ -79,6 +110,10 @@ async def auth_callback(request: Request, pin_id: int, container: ContainerDep):
     Checks if the PIN has been claimed, then verifies the user is imported
     in Seerr (has access to our Plex server) before creating a session.
     """
+    if not _started_here(request, pin_id):
+        logger.warning("Callback for a PIN this browser did not start")
+        return RedirectResponse(url="/login?error=not_claimed", status_code=302)
+
     try:
         user = await check_plex_pin(pin_id)
     except Exception as e:
@@ -141,6 +176,13 @@ async def check_pin(request: Request, pin_id: int, container: ContainerDep):
     Used by the login page to poll for authentication status.
     Only authorizes if the Plex user is imported in Seerr (server access).
     """
+    if not _started_here(request, pin_id):
+        logger.warning("Check of a PIN this browser did not start")
+        return {
+            "authenticated": False,
+            "error": "This sign-in expired or was started in another browser. Please try again.",
+        }
+
     try:
         user = await check_plex_pin(pin_id)
     except Exception as e:
@@ -177,9 +219,6 @@ async def check_pin(request: Request, pin_id: int, container: ContainerDep):
             "email": user.email,
             "thumb": user.thumb,
         },
-        "session_token": session_token,
-        "cookie_name": SESSION_COOKIE_NAME,
-        "max_age": SESSION_MAX_AGE,
     }
     response = JSONResponse(content=content)
     response.set_cookie(
