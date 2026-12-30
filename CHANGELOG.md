@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-30
+
+### Security
+- Upgraded all frontend dependencies, fixing 26 known vulnerabilities (3 critical, 11 high).
+- The Docker image builds the frontend with Node 24, replacing Node 20, which no longer gets security fixes.
+
+### Changed
+- Frontend moved to React 19, Vite 8, Tailwind CSS 4, TypeScript 6 and ESLint 10. Tailwind CSS 4 needs Safari 16.4, Chrome 111 or Firefox 128, or newer.
+
 ## [0.8.0] - 2026-12-30
 
 ### Added

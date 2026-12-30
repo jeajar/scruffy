@@ -35,14 +35,14 @@ export function RequestCard({
             loading="lazy"
             decoding="async"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-scruffy-dark/70 to-scruffy-dark" />
-          <div className="absolute inset-0 bg-gradient-to-t from-scruffy-dark to-transparent" />
+          <div className="absolute inset-0 bg-linear-to-r from-scruffy-dark/70 to-scruffy-dark" />
+          <div className="absolute inset-0 bg-linear-to-t from-scruffy-dark to-transparent" />
         </div>
       )}
 
       <button
         type="button"
-        className="relative flex w-full items-center gap-3 p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:gap-4 sm:p-4"
+        className="relative flex w-full items-center gap-3 p-3 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:gap-4 sm:p-4"
         aria-expanded={expanded}
         aria-controls={detailsId}
         onClick={onToggle}
@@ -50,7 +50,7 @@ export function RequestCard({
         <MediaPoster item={item} className="h-[84px] w-14 self-start" />
         <span className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <span className="flex min-w-0 flex-col gap-1">
-            <span className="line-clamp-2 break-words text-base font-bold text-white sm:text-lg">
+            <span className="line-clamp-2 wrap-break-word text-base font-bold text-white sm:text-lg">
               {media.title}
             </span>
             <MediaSeasons seasons={media.seasons} />
@@ -118,7 +118,7 @@ export function RequestCard({
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
           {seerrUrl && request.tmdb_id && (
             <a
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-gray-600 px-4 text-sm font-medium text-gray-200 transition-colors hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-gray-600 px-4 text-sm font-medium text-gray-200 transition-colors hover:bg-gray-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
               href={`${seerrUrl}/${request.type}/${request.tmdb_id}`}
               target="_blank"
               rel="noopener noreferrer"

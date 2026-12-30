@@ -36,7 +36,7 @@ export function Header() {
           <Link
             to="/"
             search={{ extend: undefined }}
-            className="flex flex-shrink-0 items-center"
+            className="flex shrink-0 items-center"
             onClick={closeMobileMenu}
           >
             <img

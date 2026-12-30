@@ -24,5 +24,10 @@ export default tseslint.config(
         { allowConstantExport: true },
       ],
     },
+  },
+  {
+    // The router plugin handles hot reload for route files
+    files: ["src/routes/**"],
+    rules: { "react-refresh/only-export-components": "off" },
   }
 );

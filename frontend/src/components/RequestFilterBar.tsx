@@ -144,7 +144,7 @@ function FilterSelect<T extends string>({
       </span>
       <select
         aria-label={label}
-        className="min-w-0 flex-1 bg-scruffy-darker px-2 text-sm text-white focus:outline-none"
+        className="min-w-0 flex-1 bg-scruffy-darker px-2 text-sm text-white focus:outline-hidden"
         value={value ?? ""}
         onChange={(e) => onChange((e.target.value || undefined) as T)}
       >
