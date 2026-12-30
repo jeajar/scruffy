@@ -5,6 +5,34 @@ const API_BASE = (
   ""
 ).replace(/\/$/, "");
 
+function errorDetail(data: { detail?: unknown }): string | undefined {
+  if (typeof data.detail === "string") return data.detail;
+  // FastAPI validation errors: [{ msg, loc, ... }]
+  if (Array.isArray(data.detail)) return data.detail[0]?.msg;
+}
+
+async function request<T>(
+  path: string,
+  errorMessage: string,
+  { method, body }: { method?: string; body?: unknown } = {}
+): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method,
+    credentials: "include",
+    ...(body !== undefined && {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  });
+  if (response.status === 401) throw new Error("Unauthorized");
+  if (response.status === 403) throw new Error("Forbidden");
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(errorDetail(data) || errorMessage);
+  }
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
 export interface User {
   id: number;
   username: string;
@@ -26,10 +54,6 @@ export interface PinResponse {
 
 export interface CheckPinResponse {
   authenticated: boolean;
-  user?: User;
-  session_token?: string;
-  cookie_name?: string;
-  max_age?: number;
   error?: string;
 }
 
@@ -71,110 +95,42 @@ export interface MediaListResponse {
   extension_days?: number;
 }
 
-/**
- * Check current authentication status
- */
-export async function getAuthStatus(): Promise<AuthStatusResponse> {
-  const response = await fetch(`${API_BASE}/auth/status`, {
-    credentials: "include",
-  });
-  if (!response.ok) {
-    throw new Error("Failed to check auth status");
-  }
-  return response.json();
-}
+export const getAuthStatus = () =>
+  request<AuthStatusResponse>("/auth/status", "Failed to check auth status");
 
-/**
- * Create a new Plex PIN for authentication
- */
-export async function createPin(): Promise<PinResponse> {
-  const url = `${API_BASE}/auth/pin`;
-  const response = await fetch(url, {
+export const createPin = () =>
+  request<PinResponse>("/auth/pin", "Failed to create Plex PIN", {
     method: "POST",
-    credentials: "include",
   });
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    const detail =
-      typeof body?.detail === "string" ? body.detail : body?.detail;
-    const message = detail
-      ? `Failed to create Plex PIN: ${detail}`
-      : `Failed to create Plex PIN (${response.status})`;
-    throw new Error(message);
-  }
-  return response.json();
-}
 
-/**
- * Check if a PIN has been claimed
- */
-export async function checkPin(pinId: number): Promise<CheckPinResponse> {
-  const response = await fetch(`${API_BASE}/auth/check-pin?pin_id=${pinId}`, {
-    method: "POST",
-    credentials: "include",
-  });
-  if (!response.ok) {
-    throw new Error("Failed to check PIN");
-  }
-  return response.json();
-}
+/** Check if a PIN has been claimed. The server sets the session cookie once it is. */
+export const checkPin = (pinId: number) =>
+  request<CheckPinResponse>(
+    `/auth/check-pin?pin_id=${pinId}`,
+    "Failed to check PIN",
+    { method: "POST" }
+  );
 
-/**
- * Log out the current user
- */
-export async function logout(): Promise<void> {
-  const response = await fetch(`${API_BASE}/auth/logout`, {
-    method: "POST",
-    credentials: "include",
-  });
-  if (!response.ok) {
-    throw new Error("Failed to logout");
-  }
-}
+export const logout = () =>
+  request<unknown>("/auth/logout", "Failed to logout", { method: "POST" });
 
-/**
- * Request a time extension for a media request
- */
-export async function requestExtend(requestId: number): Promise<{
-  status: string;
-  request_id: number;
-}> {
-  const response = await fetch(`${API_BASE}/api/requests/${requestId}/extend`, {
-    method: "POST",
-    credentials: "include",
-  });
-  if (!response.ok) {
-    if (response.status === 401) throw new Error("Unauthorized");
-    if (response.status === 404) throw new Error("Request not found");
-    if (response.status === 409)
-      throw new Error("Request has already been extended");
-    const data = await response.json().catch(() => ({}));
-    throw new Error(data.detail ?? "Failed to request extension");
-  }
-  return response.json();
-}
+export const requestExtend = (requestId: number) =>
+  request<{ status: string; request_id: number }>(
+    `/api/requests/${requestId}/extend`,
+    "Failed to request extension",
+    { method: "POST" }
+  );
 
-/**
- * Get the media list
- */
-export async function getMediaList(): Promise<MediaListResponse> {
-  const response = await fetch(`${API_BASE}/api/media`, {
-    credentials: "include",
-  });
-  if (!response.ok) {
-    if (response.status === 401) {
-      throw new Error("Unauthorized");
-    }
-    throw new Error("Failed to fetch media list");
-  }
-  return response.json();
-}
+export const getMediaList = () =>
+  request<MediaListResponse>("/api/media", "Failed to fetch media list");
 
 // --- Admin Schedules ---
 
+export type JobType = "check" | "process";
+
 export interface Schedule {
   id: number;
-  job_type: "check" | "process";
+  job_type: JobType;
   cron_expression: string;
   enabled: boolean;
   created_at: string;
@@ -182,108 +138,41 @@ export interface Schedule {
 }
 
 export interface ScheduleCreate {
-  job_type: "check" | "process";
+  job_type: JobType;
   cron_expression: string;
   enabled?: boolean;
 }
 
-export interface ScheduleUpdate {
-  job_type?: "check" | "process";
-  cron_expression?: string;
-  enabled?: boolean;
-}
+export type ScheduleUpdate = Partial<ScheduleCreate>;
 
-export async function getSchedules(): Promise<Schedule[]> {
-  const response = await fetch(`${API_BASE}/api/admin/schedules`, {
-    credentials: "include",
-  });
-  if (!response.ok) {
-    if (response.status === 401) throw new Error("Unauthorized");
-    if (response.status === 403) throw new Error("Forbidden");
-    throw new Error("Failed to fetch schedules");
-  }
-  return response.json();
-}
+const SCHEDULES = "/api/admin/schedules";
 
-function parseApiDetail(data: { detail?: unknown }, fallback: string): string {
-  const d = data?.detail;
-  if (typeof d === "string") return d;
-  if (
-    Array.isArray(d) &&
-    d.length > 0 &&
-    d[0] &&
-    typeof d[0] === "object" &&
-    "msg" in d[0]
-  ) {
-    return String((d[0] as { msg?: string }).msg) || fallback;
-  }
-  return fallback;
-}
+export const getSchedules = () =>
+  request<Schedule[]>(SCHEDULES, "Failed to fetch schedules");
 
-export async function createSchedule(body: ScheduleCreate): Promise<Schedule> {
-  const response = await fetch(`${API_BASE}/api/admin/schedules`, {
+export const createSchedule = (body: ScheduleCreate) =>
+  request<Schedule>(SCHEDULES, "Failed to create schedule", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify(body),
+    body,
   });
-  if (!response.ok) {
-    if (response.status === 401) throw new Error("Unauthorized");
-    if (response.status === 403) throw new Error("Forbidden");
-    const data = await response.json().catch(() => ({}));
-    throw new Error(parseApiDetail(data, "Failed to create schedule"));
-  }
-  return response.json();
-}
 
-export async function updateSchedule(
-  id: number,
-  body: ScheduleUpdate
-): Promise<Schedule> {
-  const response = await fetch(`${API_BASE}/api/admin/schedules/${id}`, {
+export const updateSchedule = (id: number, body: ScheduleUpdate) =>
+  request<Schedule>(`${SCHEDULES}/${id}`, "Failed to update schedule", {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify(body),
+    body,
   });
-  if (!response.ok) {
-    if (response.status === 401) throw new Error("Unauthorized");
-    if (response.status === 403) throw new Error("Forbidden");
-    if (response.status === 404) throw new Error("Schedule not found");
-    const data = await response.json().catch(() => ({}));
-    throw new Error(parseApiDetail(data, "Failed to update schedule"));
-  }
-  return response.json();
-}
 
-export async function deleteSchedule(id: number): Promise<void> {
-  const response = await fetch(`${API_BASE}/api/admin/schedules/${id}`, {
+export const deleteSchedule = (id: number) =>
+  request<void>(`${SCHEDULES}/${id}`, "Failed to delete schedule", {
     method: "DELETE",
-    credentials: "include",
   });
-  if (!response.ok) {
-    if (response.status === 401) throw new Error("Unauthorized");
-    if (response.status === 403) throw new Error("Forbidden");
-    if (response.status === 404) throw new Error("Schedule not found");
-    throw new Error("Failed to delete schedule");
-  }
-}
 
-export async function runScheduleNow(
-  id: number
-): Promise<{ status: string; job_type: string }> {
-  const response = await fetch(`${API_BASE}/api/admin/schedules/${id}/run`, {
-    method: "POST",
-    credentials: "include",
-  });
-  if (!response.ok) {
-    if (response.status === 401) throw new Error("Unauthorized");
-    if (response.status === 403) throw new Error("Forbidden");
-    if (response.status === 404) throw new Error("Schedule not found");
-    throw new Error("Failed to run schedule");
-  }
-  return response.json();
-}
+export const runScheduleNow = (id: number) =>
+  request<{ status: string; job_type: JobType }>(
+    `${SCHEDULES}/${id}/run`,
+    "Failed to run schedule",
+    { method: "POST" }
+  );
 
 // --- Admin Job Runs ---
 
@@ -313,7 +202,7 @@ export interface JobRunSummary {
 
 export interface JobRun {
   id: number;
-  job_type: "check" | "process";
+  job_type: JobType;
   finished_at: string;
   success: boolean;
   error_message: string | null;
@@ -327,32 +216,12 @@ export interface PaginatedJobRunResponse {
   page_size: number | null;
 }
 
-export async function getJobRuns(params: {
-  page: number;
-  pageSize: number | null;
-}): Promise<PaginatedJobRunResponse> {
-  const searchParams = new URLSearchParams({
-    page: String(params.page),
-  });
-  if (params.pageSize === null) {
-    searchParams.set("page_size", "0");
-  } else {
-    searchParams.set("page_size", String(params.pageSize));
-  }
-
-  const response = await fetch(
-    `${API_BASE}/api/admin/jobs?${searchParams.toString()}`,
-    {
-      credentials: "include",
-    }
+/** A null page size means all runs; the API spells that as 0. */
+export const getJobRuns = (page: number, pageSize: number | null) =>
+  request<PaginatedJobRunResponse>(
+    `/api/admin/jobs?page=${page}&page_size=${pageSize ?? 0}`,
+    "Failed to fetch job runs"
   );
-  if (!response.ok) {
-    if (response.status === 401) throw new Error("Unauthorized");
-    if (response.status === 403) throw new Error("Forbidden");
-    throw new Error("Failed to fetch job runs");
-  }
-  return response.json();
-}
 
 // --- Admin Settings ---
 
@@ -366,6 +235,8 @@ export interface ServicesConfig {
   radarr: ServiceConfig;
   sonarr: ServiceConfig;
 }
+
+export type ServiceName = keyof ServicesConfig;
 
 export interface EmailConfig {
   enabled: boolean;
@@ -394,11 +265,7 @@ export interface ServiceConfigUpdate {
   api_key?: string;
 }
 
-export interface ServicesUpdate {
-  overseerr?: ServiceConfigUpdate;
-  radarr?: ServiceConfigUpdate;
-  sonarr?: ServiceConfigUpdate;
-}
+export type ServicesUpdate = Partial<Record<ServiceName, ServiceConfigUpdate>>;
 
 export interface EmailConfigUpdate {
   enabled?: boolean;
@@ -422,51 +289,20 @@ export interface AdminSettingsUpdate {
   };
 }
 
-export async function getAdminSettings(): Promise<AdminSettings> {
-  const response = await fetch(`${API_BASE}/api/admin/settings`, {
-    credentials: "include",
-  });
-  if (!response.ok) {
-    if (response.status === 401) throw new Error("Unauthorized");
-    if (response.status === 403) throw new Error("Forbidden");
-    throw new Error("Failed to fetch settings");
-  }
-  return response.json();
-}
+const SETTINGS = "/api/admin/settings";
 
-export async function updateAdminSettings(
-  body: AdminSettingsUpdate
-): Promise<AdminSettings> {
-  const response = await fetch(`${API_BASE}/api/admin/settings`, {
+export const getAdminSettings = () =>
+  request<AdminSettings>(SETTINGS, "Failed to fetch settings");
+
+export const updateAdminSettings = (body: AdminSettingsUpdate) =>
+  request<AdminSettings>(SETTINGS, "Failed to update settings", {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify(body),
+    body,
   });
-  if (!response.ok) {
-    if (response.status === 401) throw new Error("Unauthorized");
-    if (response.status === 403) throw new Error("Forbidden");
-    const data = await response.json().catch(() => ({}));
-    throw new Error(data.detail ?? "Failed to update settings");
-  }
-  return response.json();
-}
 
-export async function testServiceConnection(
-  service: "overseerr" | "radarr" | "sonarr"
-): Promise<{ service: string; status: string; message: string }> {
-  const response = await fetch(
-    `${API_BASE}/api/admin/settings/services/test/${service}`,
-    {
-      method: "POST",
-      credentials: "include",
-    }
+export const testServiceConnection = (service: ServiceName) =>
+  request<{ service: string; status: string; message: string }>(
+    `${SETTINGS}/services/test/${service}`,
+    "Failed to test connection",
+    { method: "POST" }
   );
-  if (!response.ok) {
-    if (response.status === 401) throw new Error("Unauthorized");
-    if (response.status === 403) throw new Error("Forbidden");
-    const data = await response.json().catch(() => ({}));
-    throw new Error(data.detail ?? "Failed to test connection");
-  }
-  return response.json();
-}

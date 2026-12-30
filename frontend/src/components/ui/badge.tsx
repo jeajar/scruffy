@@ -14,7 +14,6 @@ const badgeVariants = cva(
           "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
         destructive:
           "border-transparent bg-destructive text-destructive-foreground shadow hover:bg-destructive/80",
-        outline: "text-foreground",
         movie:
           "border-blue-700/50 bg-blue-900/50 text-blue-300 ring-1 ring-inset ring-blue-700/50",
         tv: "border-purple-700/50 bg-purple-900/50 text-purple-300 ring-1 ring-inset ring-purple-700/50",
@@ -42,4 +41,4 @@ function Badge({ className, variant, ...props }: BadgeProps) {
   );
 }
 
-export { Badge, badgeVariants };
+export { Badge };

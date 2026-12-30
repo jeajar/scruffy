@@ -1,5 +1,4 @@
 import { useMutation } from "@tanstack/react-query";
-import { Film, Tv } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -9,98 +8,66 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { MediaPoster, MediaSeasons, MediaTypeBadge } from "@/components/media";
 import { Badge } from "@/components/ui/badge";
 import { requestExtend, type MediaItem } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
 
 interface RequestExtensionModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
   requestId: number;
   item?: MediaItem;
-  extensionDays?: number;
-  onSuccess?: () => void;
+  extensionDays: number;
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+function dateInDays(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return formatDate(date.toISOString());
 }
 
 export function RequestExtensionModal({
-  open,
-  onOpenChange,
   requestId,
   item,
-  extensionDays = 7,
+  extensionDays,
+  onClose,
   onSuccess,
 }: RequestExtensionModalProps) {
-  const extendMutation = useMutation({
+  const {
+    mutate,
+    isPending: isLoading,
+    error,
+  } = useMutation({
     mutationFn: () => requestExtend(requestId),
     onSuccess: () => {
-      onSuccess?.();
-      onOpenChange(false);
+      onSuccess();
+      onClose();
     },
   });
-  const isLoading = extendMutation.isPending;
-  const error =
-    extendMutation.error instanceof Error ? extendMutation.error.message : null;
-
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen && !isLoading) {
-      extendMutation.reset();
-    }
-    onOpenChange(nextOpen);
-  };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open onOpenChange={() => !isLoading && onClose()}>
       <DialogContent showClose={!isLoading}>
         <DialogHeader>
           <DialogTitle>Request Extension</DialogTitle>
           <DialogDescription>
-            {item ? (
-              <>
-                Request more time for this media. Scruffy will hold off on
-                deletion.
-              </>
-            ) : (
-              <>Request extension for this media.</>
-            )}
+            {item
+              ? "Request more time for this media. Scruffy will hold off on deletion."
+              : "Request extension for this media."}
           </DialogDescription>
         </DialogHeader>
 
         {item && (
           <div className="flex gap-4 py-2">
-            <div className="h-20 w-14 flex-shrink-0">
-              {item.media.poster ? (
-                <img
-                  className="h-20 w-14 rounded object-cover"
-                  src={item.media.poster}
-                  alt={item.media.title}
-                />
-              ) : (
-                <div className="h-20 w-14 rounded bg-gray-700 flex items-center justify-center">
-                  {item.request.type === "movie" ? (
-                    <Film className="h-6 w-6 text-gray-500" />
-                  ) : (
-                    <Tv className="h-6 w-6 text-gray-500" />
-                  )}
-                </div>
-              )}
-            </div>
+            <MediaPoster item={item} className="h-20 w-14" />
             <div className="flex-1 min-w-0">
               <div className="font-medium text-white truncate">
                 {item.media.title}
               </div>
-              {item.media.seasons && item.media.seasons.length > 0 && (
-                <div className="text-sm text-gray-400">
-                  {item.media.seasons.length === 1 ? "Season:" : "Seasons:"}{" "}
-                  {item.media.seasons.join(", ")}
-                </div>
-              )}
+              <MediaSeasons seasons={item.media.seasons} />
               <div className="flex items-center gap-2 mt-1">
-                <Badge
-                  variant={item.request.type === "movie" ? "movie" : "tv"}
-                  className="text-xs"
-                >
-                  {item.request.type === "movie" ? "Movie" : "TV Show"}
-                </Badge>
+                <MediaTypeBadge type={item.request.type} />
                 <Badge
                   variant={item.retention.days_left <= 0 ? "danger" : "warning"}
                 >
@@ -112,15 +79,7 @@ export function RequestExtensionModal({
               <div className="mt-2 text-sm text-gray-400">
                 After extension: new deletion date{" "}
                 <span className="font-medium text-green-400">
-                  {formatDate(
-                    (() => {
-                      const d = new Date();
-                      d.setDate(
-                        d.getDate() + item.retention.days_left + extensionDays
-                      );
-                      return d.toISOString();
-                    })()
-                  )}
+                  {dateInDays(item.retention.days_left + extensionDays)}
                 </span>
               </div>
             </div>
@@ -129,14 +88,14 @@ export function RequestExtensionModal({
 
         {error && (
           <div className="rounded-md bg-red-900/30 border border-red-800 px-4 py-3 text-sm text-red-300">
-            {error}
+            {error.message}
           </div>
         )}
 
         <DialogFooter className="gap-2 sm:gap-0">
           <Button
             variant="ghost"
-            onClick={() => handleOpenChange(false)}
+            onClick={onClose}
             disabled={isLoading}
             className="text-gray-300 hover:text-white"
           >
@@ -144,7 +103,7 @@ export function RequestExtensionModal({
           </Button>
           <Button
             variant="plex"
-            onClick={() => extendMutation.mutate()}
+            onClick={() => mutate()}
             disabled={isLoading}
             className="min-w-[100px]"
           >

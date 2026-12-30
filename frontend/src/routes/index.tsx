@@ -1,8 +1,7 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import {
   Film,
-  Tv,
   Trash2,
   AlertTriangle,
   CheckCircle2,
@@ -23,7 +22,7 @@ import {
 } from "@/components/ui/table";
 import { useAuth } from "@/hooks/useAuth";
 import { useMedia } from "@/hooks/useMedia";
-import { formatDate } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import { type MediaItem } from "@/lib/api";
 import {
   DropdownMenu,
@@ -32,12 +31,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { MediaPoster, MediaSeasons, MediaTypeBadge } from "@/components/media";
 import { RequestExtensionModal } from "@/components/RequestExtensionModal";
 
 export const Route = createFileRoute("/")({
   component: HomePage,
   validateSearch: (search: Record<string, unknown>) => ({
-    extend: search.extend ? Number(search.extend) : undefined,
+    extend: Number(search.extend) || undefined,
   }),
 });
 
@@ -53,58 +53,26 @@ function HomePage() {
     isLoading: mediaLoading,
     isFetched,
     refetch,
-  } = useMedia();
-  const [extendModalRequestId, setExtendModalRequestId] = useState<
-    number | null
-  >(null);
-  const [extendModalItem, setExtendModalItem] = useState<MediaItem | undefined>(
-    undefined
-  );
-
-  // Redirect to login if not authenticated
-  useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      navigate({ to: "/login", search: {} });
-    }
-  }, [authLoading, isAuthenticated, navigate]);
-
-  // Open extension modal when extend search param is present (e.g. from email link after login)
-  useEffect(() => {
-    if (extend != null && !isNaN(extend) && isAuthenticated) {
-      const item = media.find(
-        (m) => m.request.id === extend || m.request.request_id === extend
-      );
-      setExtendModalRequestId(extend);
-      setExtendModalItem(item);
-    }
-  }, [extend, isAuthenticated, media]);
-
-  const handleExtendModalOpenChange = (open: boolean) => {
-    if (!open) {
-      setExtendModalRequestId(null);
-      setExtendModalItem(undefined);
-      if (extend != null) {
-        navigate({ to: "/", search: { extend: undefined } });
-      }
-    }
-  };
-
-  const handleOpenExtendModal = (item: MediaItem) => {
-    const requestId = item.request.id ?? item.request.request_id;
-    setExtendModalRequestId(requestId);
-    setExtendModalItem(item);
-  };
+  } = useMedia(isAuthenticated);
+  const [selectedRequestId, setSelectedRequestId] = useState<number>();
 
   // Show full loading screen during initial load (auth check or first media fetch)
-  const isInitialLoading = authLoading || (mediaLoading && !isFetched);
-
-  if (isInitialLoading) {
+  if (authLoading || (mediaLoading && !isFetched)) {
     return <LoadingScreen />;
   }
-
   if (!isAuthenticated) {
-    return null; // Will redirect
+    return <Navigate to="/login" search={{}} replace />;
   }
+
+  // The extend search param (e.g. from email link after login) also opens the modal
+  const extendRequestId = extend ?? selectedRequestId;
+
+  const closeExtendModal = () => {
+    setSelectedRequestId(undefined);
+    if (extend !== undefined) {
+      navigate({ to: "/", search: { extend: undefined } });
+    }
+  };
 
   return (
     <Layout>
@@ -160,10 +128,12 @@ function HomePage() {
                       <TableBody className="bg-scruffy-darker">
                         {media.map((item) => (
                           <MediaRow
-                            key={`${item.request.id ?? item.request.request_id}-${item.media.id}`}
+                            key={`${item.request.id}-${item.media.id}`}
                             item={item}
                             overseerrUrl={overseerrUrl}
-                            onOpenExtendModal={handleOpenExtendModal}
+                            onExtend={() =>
+                              setSelectedRequestId(item.request.id)
+                            }
                           />
                         ))}
                       </TableBody>
@@ -217,39 +187,31 @@ function HomePage() {
           </div>
         )}
 
-        <RequestExtensionModal
-          open={extendModalRequestId != null}
-          onOpenChange={handleExtendModalOpenChange}
-          requestId={extendModalRequestId ?? 0}
-          item={extendModalItem}
-          extensionDays={extensionDays}
-          onSuccess={refetch}
-        />
+        {extendRequestId !== undefined && (
+          <RequestExtensionModal
+            requestId={extendRequestId}
+            item={media.find((m) => m.request.id === extendRequestId)}
+            extensionDays={extensionDays}
+            onClose={closeExtendModal}
+            onSuccess={refetch}
+          />
+        )}
       </div>
     </Layout>
   );
 }
 
 function MediaRowActions({
-  item,
+  request,
   overseerrUrl,
-  mediaType,
-  tmdbId,
   isExtended,
-  onRequestExtension,
+  onExtend,
 }: {
-  item: MediaItem;
+  request: MediaItem["request"];
   overseerrUrl: string | null;
-  mediaType: string;
-  tmdbId: number | null | undefined;
   isExtended: boolean;
-  onRequestExtension?: (item: MediaItem) => void;
+  onExtend: () => void;
 }) {
-  const handleRequestExtension = () => {
-    if (isExtended) return;
-    onRequestExtension?.(item);
-  };
-
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -265,13 +227,13 @@ function MediaRowActions({
         align="end"
         className="bg-scruffy-dark border-gray-700"
       >
-        {overseerrUrl && tmdbId && (
+        {overseerrUrl && request.tmdb_id && (
           <DropdownMenuItem
             asChild
             className="text-gray-300 focus:bg-gray-700 focus:text-white"
           >
             <a
-              href={`${overseerrUrl}/${mediaType}/${tmdbId}`}
+              href={`${overseerrUrl}/${request.type}/${request.tmdb_id}`}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -281,7 +243,7 @@ function MediaRowActions({
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
-          onClick={handleRequestExtension}
+          onClick={onExtend}
           disabled={isExtended}
           className="text-gray-300 focus:bg-gray-700 focus:text-white"
         >
@@ -293,79 +255,57 @@ function MediaRowActions({
   );
 }
 
+function getStatus(retention: MediaItem["retention"]) {
+  if (retention.delete) {
+    return {
+      text: "Scheduled for deletion",
+      color: "text-red-400",
+      Icon: Trash2,
+    };
+  }
+  if (retention.remind) {
+    return {
+      text: retention.reminder_sent ? "Reminder sent" : "Approaching deletion",
+      color: "text-yellow-400",
+      Icon: AlertTriangle,
+    };
+  }
+  return { text: "Safe", color: "text-green-400", Icon: CheckCircle2 };
+}
+
+function getDaysLeftVariant(retention: MediaItem["retention"]) {
+  if (retention.days_left <= 0) return "danger";
+  return retention.remind ? "warning" : "safe";
+}
+
 function MediaRow({
   item,
   overseerrUrl,
-  onOpenExtendModal,
+  onExtend,
 }: {
   item: MediaItem;
   overseerrUrl: string | null;
-  onOpenExtendModal?: (item: MediaItem) => void;
+  onExtend: () => void;
 }) {
   const { media, request, retention } = item;
   const isExtended = request.extended ?? retention.extended ?? false;
 
-  const getDaysLeftVariant = () => {
-    if (retention.days_left <= 0) return "danger";
-    if (retention.remind) return "warning";
-    return "safe";
-  };
-
-  const getStatusIcon = () => {
-    if (retention.delete) {
-      return <Trash2 className="h-4 w-4 text-red-400" />;
-    }
-    if (retention.remind) {
-      return <AlertTriangle className="h-4 w-4 text-yellow-400" />;
-    }
-    return <CheckCircle2 className="h-4 w-4 text-green-400" />;
-  };
-
-  const getStatusText = () => {
-    if (retention.delete) return "Scheduled for deletion";
-    if (retention.remind && retention.reminder_sent) return "Reminder sent";
-    if (retention.remind && !retention.reminder_sent)
-      return "Approaching deletion";
-    return "Safe";
-  };
+  const status = getStatus(retention);
 
   return (
     <TableRow className="border-gray-700 hover:bg-scruffy-dark transition-colors">
       <TableCell className="sticky left-0 z-10 bg-scruffy-darker pl-6">
         <div className="flex items-center">
-          <div className="h-16 w-11 flex-shrink-0">
-            {media.poster ? (
-              <img
-                className="h-16 w-11 rounded object-cover"
-                src={media.poster}
-                alt={media.title}
-              />
-            ) : (
-              <div className="h-16 w-11 rounded bg-gray-700 flex items-center justify-center">
-                {request.type === "movie" ? (
-                  <Film className="h-6 w-6 text-gray-500" />
-                ) : (
-                  <Tv className="h-6 w-6 text-gray-500" />
-                )}
-              </div>
-            )}
-          </div>
+          <MediaPoster item={item} className="h-16 w-11" />
           <div className="ml-4">
             <div className="font-medium text-white">{media.title}</div>
-            {media.seasons && media.seasons.length > 0 && (
-              <div className="text-sm text-gray-400">
-                {media.seasons.length === 1 ? "Season:" : "Seasons:"}{" "}
-                {media.seasons.join(", ")}
-              </div>
-            )}
+            <MediaSeasons seasons={media.seasons} />
           </div>
         </div>
       </TableCell>
       <TableCell>
         <div className="flex items-center gap-2">
-          <Badge variant={request.type === "movie" ? "movie" : "tv"}>
-            {request.type === "movie" ? "Movie" : "TV Show"}
-          </Badge>
+          <MediaTypeBadge type={request.type} />
           {isExtended && (
             <Badge variant="secondary" className="gap-1">
               <Clock className="h-3 w-3" />
@@ -378,36 +318,24 @@ function MediaRow({
         {formatDate(media.available_since)}
       </TableCell>
       <TableCell>
-        <Badge variant={getDaysLeftVariant()}>
+        <Badge variant={getDaysLeftVariant(retention)}>
           {retention.days_left <= 0
             ? "Due for deletion"
             : `${retention.days_left} days`}
         </Badge>
       </TableCell>
       <TableCell>
-        <span className="inline-flex items-center gap-1.5">
-          {getStatusIcon()}
-          <span
-            className={
-              retention.delete
-                ? "text-red-400"
-                : retention.remind
-                  ? "text-yellow-400"
-                  : "text-green-400"
-            }
-          >
-            {getStatusText()}
-          </span>
+        <span className={cn("inline-flex items-center gap-1.5", status.color)}>
+          <status.Icon className="h-4 w-4" />
+          {status.text}
         </span>
       </TableCell>
       <TableCell className="w-12">
         <MediaRowActions
-          item={item}
+          request={request}
           overseerrUrl={overseerrUrl}
-          mediaType={request.type}
-          tmdbId={request.tmdb_id}
           isExtended={isExtended}
-          onRequestExtension={onOpenExtendModal}
+          onExtend={onExtend}
         />
       </TableCell>
     </TableRow>

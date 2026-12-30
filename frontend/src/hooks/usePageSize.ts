@@ -1,38 +1,23 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
 const STORAGE_KEY = "scruffy_page_size";
 
+/** null means "all". */
 export type PageSize = 25 | 50 | null;
 
-function parseStoredPageSize(value: string | null): PageSize {
-  if (value === "25") return 25;
-  if (value === "50") return 50;
-  if (value === "all") return null;
-  return 25;
+function readPageSize(): PageSize {
+  const stored = localStorage.getItem(STORAGE_KEY);
+  if (stored === "all") return null;
+  return stored === "50" ? 50 : 25;
 }
 
 export function usePageSize() {
-  const [pageSize, setPageSizeState] = useState<PageSize>(() => {
-    if (typeof window === "undefined") {
-      return 25;
-    }
-    return parseStoredPageSize(window.localStorage.getItem(STORAGE_KEY));
-  });
+  const [pageSize, setPageSize] = useState(readPageSize);
 
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
+  const savePageSize = (value: PageSize) => {
+    localStorage.setItem(STORAGE_KEY, String(value ?? "all"));
+    setPageSize(value);
+  };
 
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      pageSize === null ? "all" : String(pageSize)
-    );
-  }, [pageSize]);
-
-  const setPageSize = useCallback((value: PageSize) => {
-    setPageSizeState(value);
-  }, []);
-
-  return [pageSize, setPageSize] as const;
+  return [pageSize, savePageSize] as const;
 }

@@ -26,18 +26,27 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { useSchedules } from "@/hooks/useSchedules";
-import { useAuth } from "@/hooks/useAuth";
-import type { ScheduleCreate } from "@/lib/api";
+import type { JobType, ScheduleCreate, ScheduleUpdate } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/settings/schedules")({
   component: SchedulesPage,
 });
 
+const JOB_TYPES: { value: JobType; label: string }[] = [
+  { value: "check", label: "Send Reminder" },
+  { value: "process", label: "Process" },
+];
+
+const NEW_SCHEDULE: ScheduleCreate = {
+  job_type: "check",
+  cron_expression: "0 */6 * * *",
+  enabled: true,
+};
+
 function SchedulesPage() {
-  const { isAdmin } = useAuth();
   const {
     schedules,
-    isLoading: loading,
+    isLoading,
     error,
     createSchedule,
     isCreating,
@@ -45,74 +54,43 @@ function SchedulesPage() {
     deleteSchedule,
     runScheduleNow,
     runningId,
-  } = useSchedules(!!isAdmin);
+  } = useSchedules();
 
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [form, setForm] = useState<ScheduleCreate>({
-    job_type: "check",
-    cron_expression: "0 */6 * * *",
-    enabled: true,
-  });
+  const [form, setForm] = useState(NEW_SCHEDULE);
 
-  const configuredJobTypes = schedules.map((s) => s.job_type);
-  const availableJobTypes = (["check", "process"] as const).filter(
-    (t) => !configuredJobTypes.includes(t)
+  const availableJobTypes = JOB_TYPES.filter(
+    ({ value }) => !schedules.some((s) => s.job_type === value)
   );
-  const bothConfigured =
-    configuredJobTypes.includes("check") &&
-    configuredJobTypes.includes("process");
+  const bothConfigured = availableJobTypes.length === 0;
 
-  const handleCreate = async () => {
-    setFormError(null);
-    try {
-      await createSchedule(form);
-      setShowForm(false);
-      setForm({
-        job_type: "check",
-        cron_expression: "0 */6 * * *",
-        enabled: true,
-      });
-    } catch (e) {
-      setFormError(e instanceof Error ? e.message : "Failed to create");
-    }
-  };
-
-  const handleUpdate = async (
-    id: number,
-    patch: {
-      job_type?: "check" | "process";
-      cron_expression?: string;
-      enabled?: boolean;
-    }
+  /** Runs a mutation, showing its error in the page banner. */
+  const attempt = async (
+    mutation: Promise<unknown>,
+    onSuccess?: () => void
   ) => {
     setFormError(null);
     try {
-      await updateSchedule(id, patch);
-      setEditingId(null);
+      await mutation;
+      onSuccess?.();
     } catch (e) {
-      setFormError(e instanceof Error ? e.message : "Failed to update");
+      setFormError(e instanceof Error ? e.message : "Request failed");
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm("Delete this schedule?")) return;
-    setFormError(null);
-    try {
-      await deleteSchedule(id);
-    } catch (e) {
-      setFormError(e instanceof Error ? e.message : "Failed to delete");
-    }
-  };
+  const handleCreate = () =>
+    attempt(createSchedule(form), () => {
+      setShowForm(false);
+      setForm(NEW_SCHEDULE);
+    });
 
-  const handleRunNow = async (id: number) => {
-    setFormError(null);
-    try {
-      await runScheduleNow(id);
-    } catch (e) {
-      setFormError(e instanceof Error ? e.message : "Failed to run schedule");
-    }
+  const handleUpdate = (id: number, body: ScheduleUpdate) =>
+    attempt(updateSchedule({ id, body }), () => setEditingId(null));
+
+  const handleDelete = (id: number) => {
+    if (confirm("Delete this schedule?")) attempt(deleteSchedule(id));
   };
 
   return (
@@ -134,10 +112,10 @@ function SchedulesPage() {
             onClick={() => {
               setShowForm(!showForm);
               setEditingId(null);
-              if (!showForm && availableJobTypes.length > 0) {
+              if (!showForm && !bothConfigured) {
                 setForm((f) => ({
                   ...f,
-                  job_type: availableJobTypes[0],
+                  job_type: availableJobTypes[0].value,
                 }));
               }
             }}
@@ -152,7 +130,7 @@ function SchedulesPage() {
         <CardContent className="space-y-4">
           {(error || formError) && (
             <div className="rounded-lg bg-red-900/20 border border-red-800 text-red-200 px-4 py-3 text-sm">
-              {error ?? formError}
+              {error?.message ?? formError}
             </div>
           )}
 
@@ -172,16 +150,15 @@ function SchedulesPage() {
                     onChange={(e) =>
                       setForm((f) => ({
                         ...f,
-                        job_type: e.target.value as "check" | "process",
+                        job_type: e.target.value as JobType,
                       }))
                     }
                   >
-                    {availableJobTypes.includes("check") && (
-                      <option value="check">Send Reminder</option>
-                    )}
-                    {availableJobTypes.includes("process") && (
-                      <option value="process">Process</option>
-                    )}
+                    {availableJobTypes.map(({ value, label }) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <label className="flex flex-col gap-1">
@@ -211,7 +188,7 @@ function SchedulesPage() {
                 </label>
                 <Button
                   onClick={handleCreate}
-                  disabled={isCreating || availableJobTypes.length === 0}
+                  disabled={isCreating || bothConfigured}
                   className="bg-scruffy-teal hover:bg-scruffy-teal/90 disabled:opacity-50"
                 >
                   {isCreating ? "Creating..." : "Create"}
@@ -223,7 +200,7 @@ function SchedulesPage() {
             </div>
           )}
 
-          {loading ? (
+          {isLoading ? (
             <div className="flex items-center justify-center py-12">
               <RefreshCw className="h-8 w-8 text-gray-500 animate-spin" />
             </div>
@@ -268,28 +245,21 @@ function SchedulesPage() {
                               value={s.job_type}
                               onChange={(e) =>
                                 handleUpdate(s.id, {
-                                  job_type: e.target.value as
-                                    "check" | "process",
+                                  job_type: e.target.value as JobType,
                                 })
                               }
                             >
-                              <option
-                                value="check"
-                                disabled={schedules.some(
-                                  (o) => o.id !== s.id && o.job_type === "check"
-                                )}
-                              >
-                                Send Reminder
-                              </option>
-                              <option
-                                value="process"
-                                disabled={schedules.some(
-                                  (o) =>
-                                    o.id !== s.id && o.job_type === "process"
-                                )}
-                              >
-                                Process
-                              </option>
+                              {JOB_TYPES.map(({ value, label }) => (
+                                <option
+                                  key={value}
+                                  value={value}
+                                  disabled={schedules.some(
+                                    (o) => o.id !== s.id && o.job_type === value
+                                  )}
+                                >
+                                  {label}
+                                </option>
+                              ))}
                             </select>
                           ) : (
                             <Badge
@@ -319,9 +289,8 @@ function SchedulesPage() {
                               onKeyDown={(e) => {
                                 if (e.key === "Enter")
                                   handleUpdate(s.id, {
-                                    cron_expression: (
-                                      e.target as HTMLInputElement
-                                    ).value.trim(),
+                                    cron_expression:
+                                      e.currentTarget.value.trim(),
                                   });
                               }}
                             />
@@ -364,7 +333,7 @@ function SchedulesPage() {
                                 variant="ghost"
                                 size="icon"
                                 className="min-h-[44px] min-w-[44px] text-gray-400 hover:text-white"
-                                onClick={() => handleRunNow(s.id)}
+                                onClick={() => attempt(runScheduleNow(s.id))}
                                 disabled={runningId === s.id}
                                 title="Run now"
                               >

@@ -1,16 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
-import {
-  LogOut,
-  Menu,
-  X,
-  Settings,
-  CalendarClock,
-  Server,
-  Mail,
-  Clock,
-  ListChecks,
-} from "lucide-react";
+import { LogOut, Menu, X, Settings, ListChecks } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +14,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { settingsNav } from "@/components/layout/settingsNav";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 
@@ -33,8 +24,7 @@ const navLink =
 export function Header() {
   const { user, isAdmin, logout, isLoggingOut } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const routerState = useRouterState();
-  const pathname = routerState.location.pathname;
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   const closeMobileMenu = () => setMobileMenuOpen(false);
 
@@ -106,42 +96,17 @@ export function Header() {
                           className="bg-scruffy-dark border-gray-700"
                           sideOffset={4}
                         >
-                          <DropdownMenuItem asChild>
-                            <Link
-                              to="/admin/settings/schedules"
-                              className="flex cursor-pointer items-center gap-2 text-gray-300 focus:bg-gray-700 focus:text-white"
-                            >
-                              <CalendarClock className="h-4 w-4" />
-                              Schedules
-                            </Link>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem asChild>
-                            <Link
-                              to="/admin/settings/services"
-                              className="flex cursor-pointer items-center gap-2 text-gray-300 focus:bg-gray-700 focus:text-white"
-                            >
-                              <Server className="h-4 w-4" />
-                              Services
-                            </Link>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem asChild>
-                            <Link
-                              to="/admin/settings/notifications"
-                              className="flex cursor-pointer items-center gap-2 text-gray-300 focus:bg-gray-700 focus:text-white"
-                            >
-                              <Mail className="h-4 w-4" />
-                              Notifications
-                            </Link>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem asChild>
-                            <Link
-                              to="/admin/settings/retention"
-                              className="flex cursor-pointer items-center gap-2 text-gray-300 focus:bg-gray-700 focus:text-white"
-                            >
-                              <Clock className="h-4 w-4" />
-                              Retention
-                            </Link>
-                          </DropdownMenuItem>
+                          {settingsNav.map(({ to, label, icon: Icon }) => (
+                            <DropdownMenuItem key={to} asChild>
+                              <Link
+                                to={to}
+                                className="flex cursor-pointer items-center gap-2 text-gray-300 focus:bg-gray-700 focus:text-white"
+                              >
+                                <Icon className="h-4 w-4" />
+                                {label}
+                              </Link>
+                            </DropdownMenuItem>
+                          ))}
                         </DropdownMenuSubContent>
                       </DropdownMenuSub>
                     )}
@@ -227,54 +192,20 @@ export function Header() {
                       <span className="px-3 py-1 text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Settings
                       </span>
-                      <Link
-                        to="/admin/settings/schedules"
-                        className={cn(
-                          navLink,
-                          pathname === "/admin/settings/schedules" &&
-                            "bg-gray-700 text-white"
-                        )}
-                        onClick={closeMobileMenu}
-                      >
-                        <CalendarClock className="h-5 w-5" />
-                        Schedules
-                      </Link>
-                      <Link
-                        to="/admin/settings/services"
-                        className={cn(
-                          navLink,
-                          pathname === "/admin/settings/services" &&
-                            "bg-gray-700 text-white"
-                        )}
-                        onClick={closeMobileMenu}
-                      >
-                        <Server className="h-5 w-5" />
-                        Services
-                      </Link>
-                      <Link
-                        to="/admin/settings/notifications"
-                        className={cn(
-                          navLink,
-                          pathname === "/admin/settings/notifications" &&
-                            "bg-gray-700 text-white"
-                        )}
-                        onClick={closeMobileMenu}
-                      >
-                        <Mail className="h-5 w-5" />
-                        Notifications
-                      </Link>
-                      <Link
-                        to="/admin/settings/retention"
-                        className={cn(
-                          navLink,
-                          pathname === "/admin/settings/retention" &&
-                            "bg-gray-700 text-white"
-                        )}
-                        onClick={closeMobileMenu}
-                      >
-                        <Clock className="h-5 w-5" />
-                        Retention
-                      </Link>
+                      {settingsNav.map(({ to, label, icon: Icon }) => (
+                        <Link
+                          key={to}
+                          to={to}
+                          className={cn(
+                            navLink,
+                            pathname === to && "bg-gray-700 text-white"
+                          )}
+                          onClick={closeMobileMenu}
+                        >
+                          <Icon className="h-5 w-5" />
+                          {label}
+                        </Link>
+                      ))}
                     </div>
                   )}
                   {isAdmin && (

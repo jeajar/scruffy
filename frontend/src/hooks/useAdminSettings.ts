@@ -6,7 +6,7 @@ const QUERY_KEY = ["admin-settings"];
 export function useAdminSettings() {
   const queryClient = useQueryClient();
 
-  const query = useQuery({
+  const { data } = useQuery({
     queryKey: QUERY_KEY,
     queryFn: getAdminSettings,
   });
@@ -19,9 +19,8 @@ export function useAdminSettings() {
   });
 
   return {
-    settings: query.data,
-    isLoading: query.isLoading,
-    update: updateMutation.mutateAsync,
+    settings: data,
+    update: updateMutation.mutate,
     isUpdating: updateMutation.isPending,
     updateError: updateMutation.error,
   };
