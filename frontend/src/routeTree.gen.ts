@@ -9,29 +9,24 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as ExtendRouteImport } from './routes/extend'
-import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteRouteImport } from './routes/admin/route'
+import { Route as ExtendRouteImport } from './routes/extend'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
-import { Route as LoginCompleteRouteImport } from './routes/login.complete'
-import { Route as AdminSchedulesRouteImport } from './routes/admin/schedules'
 import { Route as AdminJobsRouteImport } from './routes/admin/jobs'
+import { Route as AdminSchedulesRouteImport } from './routes/admin/schedules'
 import { Route as AdminSettingsRouteRouteImport } from './routes/admin/settings/route'
+import { Route as LoginCompleteRouteImport } from './routes/login.complete'
 import { Route as AdminSettingsIndexRouteImport } from './routes/admin/settings/index'
-import { Route as AdminSettingsServicesRouteImport } from './routes/admin/settings/services'
-import { Route as AdminSettingsSchedulesRouteImport } from './routes/admin/settings/schedules'
-import { Route as AdminSettingsRetentionRouteImport } from './routes/admin/settings/retention'
 import { Route as AdminSettingsNotificationsRouteImport } from './routes/admin/settings/notifications'
+import { Route as AdminSettingsRetentionRouteImport } from './routes/admin/settings/retention'
+import { Route as AdminSettingsSchedulesRouteImport } from './routes/admin/settings/schedules'
+import { Route as AdminSettingsServicesRouteImport } from './routes/admin/settings/services'
 
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ExtendRoute = ExtendRouteImport.update({
-  id: '/extend',
-  path: '/extend',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRouteRoute = AdminRouteRouteImport.update({
@@ -39,9 +34,14 @@ const AdminRouteRoute = AdminRouteRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const ExtendRoute = ExtendRouteImport.update({
+  id: '/extend',
+  path: '/extend',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -49,19 +49,14 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminRouteRoute,
 } as any)
-const LoginCompleteRoute = LoginCompleteRouteImport.update({
-  id: '/complete',
-  path: '/complete',
-  getParentRoute: () => LoginRoute,
+const AdminJobsRoute = AdminJobsRouteImport.update({
+  id: '/jobs',
+  path: '/jobs',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminSchedulesRoute = AdminSchedulesRouteImport.update({
   id: '/schedules',
   path: '/schedules',
-  getParentRoute: () => AdminRouteRoute,
-} as any)
-const AdminJobsRoute = AdminJobsRouteImport.update({
-  id: '/jobs',
-  path: '/jobs',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminSettingsRouteRoute = AdminSettingsRouteRouteImport.update({
@@ -69,24 +64,14 @@ const AdminSettingsRouteRoute = AdminSettingsRouteRouteImport.update({
   path: '/settings',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const LoginCompleteRoute = LoginCompleteRouteImport.update({
+  id: '/complete',
+  path: '/complete',
+  getParentRoute: () => LoginRoute,
+} as any)
 const AdminSettingsIndexRoute = AdminSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => AdminSettingsRouteRoute,
-} as any)
-const AdminSettingsServicesRoute = AdminSettingsServicesRouteImport.update({
-  id: '/services',
-  path: '/services',
-  getParentRoute: () => AdminSettingsRouteRoute,
-} as any)
-const AdminSettingsSchedulesRoute = AdminSettingsSchedulesRouteImport.update({
-  id: '/schedules',
-  path: '/schedules',
-  getParentRoute: () => AdminSettingsRouteRoute,
-} as any)
-const AdminSettingsRetentionRoute = AdminSettingsRetentionRouteImport.update({
-  id: '/retention',
-  path: '/retention',
   getParentRoute: () => AdminSettingsRouteRoute,
 } as any)
 const AdminSettingsNotificationsRoute =
@@ -95,6 +80,21 @@ const AdminSettingsNotificationsRoute =
     path: '/notifications',
     getParentRoute: () => AdminSettingsRouteRoute,
   } as any)
+const AdminSettingsRetentionRoute = AdminSettingsRetentionRouteImport.update({
+  id: '/retention',
+  path: '/retention',
+  getParentRoute: () => AdminSettingsRouteRoute,
+} as any)
+const AdminSettingsSchedulesRoute = AdminSettingsSchedulesRouteImport.update({
+  id: '/schedules',
+  path: '/schedules',
+  getParentRoute: () => AdminSettingsRouteRoute,
+} as any)
+const AdminSettingsServicesRoute = AdminSettingsServicesRouteImport.update({
+  id: '/services',
+  path: '/services',
+  getParentRoute: () => AdminSettingsRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -201,18 +201,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/extend': {
-      id: '/extend'
-      path: '/extend'
-      fullPath: '/extend'
-      preLoaderRoute: typeof ExtendRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin': {
@@ -222,11 +215,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/extend': {
+      id: '/extend'
+      path: '/extend'
+      fullPath: '/extend'
+      preLoaderRoute: typeof ExtendRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -236,25 +236,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/login/complete': {
-      id: '/login/complete'
-      path: '/complete'
-      fullPath: '/login/complete'
-      preLoaderRoute: typeof LoginCompleteRouteImport
-      parentRoute: typeof LoginRoute
+    '/admin/jobs': {
+      id: '/admin/jobs'
+      path: '/jobs'
+      fullPath: '/admin/jobs'
+      preLoaderRoute: typeof AdminJobsRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/schedules': {
       id: '/admin/schedules'
       path: '/schedules'
       fullPath: '/admin/schedules'
       preLoaderRoute: typeof AdminSchedulesRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/jobs': {
-      id: '/admin/jobs'
-      path: '/jobs'
-      fullPath: '/admin/jobs'
-      preLoaderRoute: typeof AdminJobsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/settings': {
@@ -264,6 +257,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSettingsRouteRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/login/complete': {
+      id: '/login/complete'
+      path: '/complete'
+      fullPath: '/login/complete'
+      preLoaderRoute: typeof LoginCompleteRouteImport
+      parentRoute: typeof LoginRoute
+    }
     '/admin/settings/': {
       id: '/admin/settings/'
       path: '/'
@@ -271,18 +271,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSettingsIndexRouteImport
       parentRoute: typeof AdminSettingsRouteRoute
     }
-    '/admin/settings/services': {
-      id: '/admin/settings/services'
-      path: '/services'
-      fullPath: '/admin/settings/services'
-      preLoaderRoute: typeof AdminSettingsServicesRouteImport
-      parentRoute: typeof AdminSettingsRouteRoute
-    }
-    '/admin/settings/schedules': {
-      id: '/admin/settings/schedules'
-      path: '/schedules'
-      fullPath: '/admin/settings/schedules'
-      preLoaderRoute: typeof AdminSettingsSchedulesRouteImport
+    '/admin/settings/notifications': {
+      id: '/admin/settings/notifications'
+      path: '/notifications'
+      fullPath: '/admin/settings/notifications'
+      preLoaderRoute: typeof AdminSettingsNotificationsRouteImport
       parentRoute: typeof AdminSettingsRouteRoute
     }
     '/admin/settings/retention': {
@@ -292,11 +285,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSettingsRetentionRouteImport
       parentRoute: typeof AdminSettingsRouteRoute
     }
-    '/admin/settings/notifications': {
-      id: '/admin/settings/notifications'
-      path: '/notifications'
-      fullPath: '/admin/settings/notifications'
-      preLoaderRoute: typeof AdminSettingsNotificationsRouteImport
+    '/admin/settings/schedules': {
+      id: '/admin/settings/schedules'
+      path: '/schedules'
+      fullPath: '/admin/settings/schedules'
+      preLoaderRoute: typeof AdminSettingsSchedulesRouteImport
+      parentRoute: typeof AdminSettingsRouteRoute
+    }
+    '/admin/settings/services': {
+      id: '/admin/settings/services'
+      path: '/services'
+      fullPath: '/admin/settings/services'
+      preLoaderRoute: typeof AdminSettingsServicesRouteImport
       parentRoute: typeof AdminSettingsRouteRoute
     }
   }
