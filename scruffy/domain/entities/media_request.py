@@ -19,6 +19,7 @@ class MediaRequest:
     media_status: MediaStatus
     external_service_id: int | None
     seasons: list[int]
+    tmdb_id: int | None = None
 
     @property
     def is_approved(self) -> bool:

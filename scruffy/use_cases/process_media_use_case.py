@@ -144,5 +144,9 @@ class ProcessMediaUseCase:
         if result.retention.reminder_sent:
             return False
         return await self.send_reminder_use_case.execute(
-            request, media, result.retention.days_left
+            request,
+            media,
+            result.retention.days_left,
+            extended=result.retention.extended,
+            extension_days=result.retention.extension_days,
         )

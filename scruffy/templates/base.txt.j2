@@ -1,0 +1,31 @@
+{{ media.title }}
+{% if season_label %}
+{{ season_label }}
+{% endif %}
+
+{% if reminder %}
+Scruffy's gonna delete {{ season_label or "this" }} on or after {{ deletion_date }} ({{ days_left }} {{ "day" if days_left == 1 else "days" }} left). Mh-hmm.
+
+{% if extended %}
+The extension for this request has already been used.
+
+{% elif extension_days > 0 %}
+Need more time? Get {{ extension_days }} more {{ "day" if extension_days == 1 else "days" }}, once per request:
+{{ extend_url }}
+
+{% endif %}
+You're getting this because you requested it.{% if available_since %} It has been available since {{ available_since }}.{% endif %}
+
+{% else %}
+Scruffy's deleted {{ season_label or "this" }}. Mh-hmm.
+
+{% if seerr_url %}
+Not done with it? Request it again:
+{{ seerr_url }}
+
+{% endif %}
+You're getting this because you requested it.
+{% endif %}
+
+"{{ quote }}"
+- Scruffy, the Janitor

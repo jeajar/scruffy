@@ -1,3 +1,4 @@
+from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.interface_adapters.interfaces.email_client_interface import IEmailClient
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 from scruffy.use_cases.interfaces.notification_service_interface import (
@@ -22,16 +23,28 @@ class EmailNotificationService(NotificationServiceInterface):
         media_dto: MediaInfoDTO,
         days_left: int,
         request_id: int,
+        *,
+        extended: bool = False,
+        extension_days: int = 0,
     ) -> None:
         """Send a reminder notification to the user."""
         await self.email_client.send_reminder_notice(
-            user_email, media_dto.title, media_dto.poster, days_left, request_id
+            user_email,
+            media_dto,
+            days_left,
+            request_id,
+            extended=extended,
+            extension_days=extension_days,
         )
 
     async def send_deletion_notice(
-        self, user_email: str, media_dto: MediaInfoDTO
+        self,
+        user_email: str,
+        media_dto: MediaInfoDTO,
+        media_type: MediaType,
+        tmdb_id: int | None,
     ) -> None:
         """Send a deletion notification to the user."""
         await self.email_client.send_deletion_notice(
-            user_email, media_dto.title, media_dto.poster, days_left=0
+            user_email, media_dto, media_type, tmdb_id
         )

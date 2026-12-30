@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.interface_adapters.interfaces.email_client_interface import IEmailClient
 from scruffy.interface_adapters.notifications.email_notification_service import (
     EmailNotificationService,
@@ -43,15 +44,16 @@ async def test_send_reminder_notice(service, mock_email_client, sample_media_dto
     mock_email_client.send_reminder_notice = AsyncMock()
 
     await service.send_reminder_notice(
-        "test@example.com", sample_media_dto, days_left=7, request_id=123
+        "test@example.com", sample_media_dto, 7, 123, extended=True, extension_days=5
     )
 
     mock_email_client.send_reminder_notice.assert_called_once_with(
         "test@example.com",
-        sample_media_dto.title,
-        sample_media_dto.poster,
+        sample_media_dto,
         7,
         123,
+        extended=True,
+        extension_days=5,
     )
 
 
@@ -60,11 +62,13 @@ async def test_send_deletion_notice(service, mock_email_client, sample_media_dto
     """Test send_deletion_notice calls email client."""
     mock_email_client.send_deletion_notice = AsyncMock()
 
-    await service.send_deletion_notice("test@example.com", sample_media_dto)
+    await service.send_deletion_notice(
+        "test@example.com", sample_media_dto, MediaType.MOVIE, 278
+    )
 
     mock_email_client.send_deletion_notice.assert_called_once_with(
         "test@example.com",
-        sample_media_dto.title,
-        sample_media_dto.poster,
-        days_left=0,
+        sample_media_dto,
+        MediaType.MOVIE,
+        278,
     )

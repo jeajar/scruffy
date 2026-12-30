@@ -15,6 +15,7 @@ class RetentionResultDTO:
     days_left: int = 0
     extended: bool = False
     reminder_sent: bool = False
+    extension_days: int = 0  # what an extension adds, used or not
 
 
 @dataclass(frozen=True)

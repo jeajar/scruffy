@@ -55,6 +55,8 @@ async def main() -> None:
             if match.retention.days_left > 0
             else DAYS_LEFT,
             request_id=match.request.request_id,
+            extended=match.retention.extended,
+            extension_days=match.retention.extension_days,
         )
         logger.info(
             "Test reminder sent. Check %s; extend link will be APP_BASE_URL/extend?request_id=%s",

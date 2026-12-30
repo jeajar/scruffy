@@ -1,15 +1,41 @@
+from datetime import date, timedelta
 from pathlib import Path
 
-from fastapi_mail import ConnectionConfig, FastMail, MessageSchema, MessageType
-from jinja2 import Environment, FileSystemLoader
+from fastapi_mail import (
+    ConnectionConfig,
+    FastMail,
+    MessageSchema,
+    MessageType,
+    MultipartSubtypeEnum,
+)
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 from pydantic import SecretStr
 
 from scruffy.domain.value_objects import SCRUFFY_QUOTES
+from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.frameworks_and_drivers.config.settings import settings
 from scruffy.interface_adapters.interfaces.email_client_interface import IEmailClient
 from scruffy.interface_adapters.interfaces.settings_provider_interface import (
     ISettingsProvider,
 )
+from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
+
+
+def _season_label(seasons: list[int]) -> str:
+    """Name the seasons the way the web UI does. Season 0 is the specials."""
+    numbers = [str(season) for season in seasons if season != 0]
+    parts = []
+    if numbers:
+        noun = "Season" if len(numbers) == 1 else "Seasons"
+        parts.append(f"{noun} {', '.join(numbers)}")
+    if 0 in seasons:
+        parts.append("Specials")
+    return " and ".join(parts)
+
+
+def _full_title(media: MediaInfoDTO) -> str:
+    label = _season_label(media.seasons)
+    return f"{media.title} ({label})" if label else media.title
 
 
 class FastMailClient(IEmailClient):
@@ -20,7 +46,10 @@ class FastMailClient(IEmailClient):
         self._settings_provider = settings_provider
         templates_path = Path(__file__).parent.parent.parent / "templates"
         self.template_env = Environment(
-            loader=FileSystemLoader(templates_path), autoescape=True
+            loader=FileSystemLoader(templates_path),
+            autoescape=select_autoescape(["html", "html.j2"]),
+            trim_blocks=True,
+            lstrip_blocks=True,
         )
 
     def _get_config(self) -> dict:
@@ -63,65 +92,85 @@ class FastMailClient(IEmailClient):
         )
         return FastMail(conf)
 
-    async def send_deletion_notice(
-        self, to_email: str, title: str, poster: str, days_left: int = 0
-    ) -> None:
-        """Send deletion notice email."""
+    async def _send(self, to_email: str, subject: str, context: dict) -> None:
+        """Render both versions of the email and send them as one message."""
         fastmail = self._get_fastmail()
         if not fastmail:
             return
-
-        template = self.template_env.get_template("base.html.j2")
-        html = template.render(
-            media={"title": title, "poster": poster},
-            days_left=days_left,
-            quote=SCRUFFY_QUOTES.random(),
-            reminder=False,
+        context = {**context, "subject": subject, "quote": SCRUFFY_QUOTES.random()}
+        await fastmail.send_message(
+            MessageSchema(
+                subject=subject,
+                recipients=[to_email],  # type: ignore[list-item]
+                body=self.template_env.get_template("base.html.j2").render(context),
+                alternative_body=self.template_env.get_template("base.txt.j2").render(
+                    context
+                ),
+                subtype=MessageType.html,
+                multipart_subtype=MultipartSubtypeEnum.alternative,
+            )
         )
 
-        message = MessageSchema(
-            subject=f"Gone!: {title}",
-            recipients=[to_email],  # type: ignore[list-item]
-            body=html,
-            subtype=MessageType.html,
+    async def send_deletion_notice(
+        self,
+        to_email: str,
+        media: MediaInfoDTO,
+        media_type: MediaType,
+        tmdb_id: int | None,
+    ) -> None:
+        """Send deletion notice email."""
+        seerr_url = str(
+            self._settings_provider.get_services_config().seerr_url
+            if self._settings_provider
+            else settings.seerr_url
+        ).rstrip("/")
+        await self._send(
+            to_email,
+            f"{_full_title(media)} was deleted",
+            {
+                "media": media,
+                "season_label": _season_label(media.seasons),
+                "reminder": False,
+                "seerr_url": f"{seerr_url}/{media_type.value}/{tmdb_id}"
+                if seerr_url and tmdb_id
+                else None,
+            },
         )
-
-        await fastmail.send_message(message)
 
     async def send_reminder_notice(
         self,
         to_email: str,
-        title: str,
-        poster: str,
+        media: MediaInfoDTO,
         days_left: int,
         request_id: int,
+        *,
+        extended: bool = False,
+        extension_days: int = 0,
     ) -> None:
         """Send reminder notice email."""
-        fastmail = self._get_fastmail()
-        if not fastmail:
-            return
-
         base_url = (
             self._settings_provider.get_app_base_url()
             if self._settings_provider
             else settings.app_base_url
         ).rstrip("/")
-        extend_url = f"{base_url}/extend?request_id={request_id}"
-
-        template = self.template_env.get_template("base.html.j2")
-        html = template.render(
-            media={"title": title, "poster": poster},
-            days_left=days_left,
-            quote=SCRUFFY_QUOTES.random(),
-            reminder=True,
-            extend_url=extend_url,
+        # Same local calendar as the web UI's deletion date
+        deletion_date = date.today() + timedelta(days=max(days_left, 0))
+        await self._send(
+            to_email,
+            f"{_full_title(media)} will be deleted on "
+            f"{deletion_date:%B} {deletion_date.day}",
+            {
+                "media": media,
+                "season_label": _season_label(media.seasons),
+                "reminder": True,
+                "days_left": max(days_left, 0),
+                "deletion_date": f"{deletion_date:%A, %B} {deletion_date.day}",
+                "available_since": f"{media.available_since:%B} "
+                f"{media.available_since.day}, {media.available_since.year}"
+                if media.available_since
+                else None,
+                "extended": extended,
+                "extension_days": extension_days,
+                "extend_url": f"{base_url}/extend?request_id={request_id}",
+            },
         )
-
-        message = MessageSchema(
-            subject=f"Reminder: {title}",
-            recipients=[to_email],  # type: ignore[list-item]
-            body=html,
-            subtype=MessageType.html,
-        )
-
-        await fastmail.send_message(message)

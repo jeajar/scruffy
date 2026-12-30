@@ -30,7 +30,13 @@ class SendReminderUseCase:
         logger.debug("Initialized SendReminderUseCase")
 
     async def execute(
-        self, request: MediaRequest, media: Media, days_left: int
+        self,
+        request: MediaRequest,
+        media: Media,
+        days_left: int,
+        *,
+        extended: bool = False,
+        extension_days: int = 0,
     ) -> bool:
         """Send a reminder. Returns False if there is no way to deliver it.
 
@@ -56,6 +62,8 @@ class SendReminderUseCase:
             map_media_entity_to_dto(media),
             days_left,
             request.request_id,
+            extended=extended,
+            extension_days=extension_days,
         )
         await asyncio.to_thread(
             self.reminder_repository.add_reminder,

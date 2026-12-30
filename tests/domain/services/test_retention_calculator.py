@@ -235,13 +235,19 @@ def _days_ago(days):
         # extended before the reminder: counted once, deleted on day 37
         (30, None, 25, Verdict.REMIND, 7),
         (37, 7, 32, Verdict.DELETE, 0),
-        # extended after the reminder, deleted on day 37
+        # extended after the reminder: reminded again, deleted on day 37
+        (29, 6, 4, Verdict.KEEP, 8),
         (30, 7, 5, Verdict.REMIND, 7),
-        (37, 14, 12, Verdict.DELETE, 0),
+        (31, 1, 6, Verdict.REMIND, 6),
+        (37, 7, 12, Verdict.DELETE, 0),
+        # the second reminder never went out: no deletion until it has
+        (37, 14, 12, Verdict.REMIND, 7),
         # already overdue when extended: still gets the extra days
         (100, None, 0, Verdict.REMIND, 14),
         (100, 7, 7, Verdict.REMIND, 7),
         (100, 14, 14, Verdict.DELETE, 0),
+        # overdue, reminded, extended, reminded again: gets its full window
+        (100, 0, 3, Verdict.REMIND, 11),
         # reminder from before this period: a new one is due
         (30, 40, None, Verdict.REMIND, 7),
     ],
@@ -257,3 +263,26 @@ def test_notice_window(retention_policy, age, reminded, extended, verdict, days_
     )
 
     assert (result.verdict, result.days_left) == (verdict, days_left)
+
+
+@pytest.mark.parametrize(
+    ("reminded", "extended", "extension_days", "notified"),
+    [
+        (7, None, 0, True),
+        (7, 5, 7, False),  # extended since: a second reminder is due
+        (0, 5, 7, True),  # and has been sent
+        (7, 5, 0, True),  # an extension of 0 days changes nothing
+    ],
+)
+def test_extension_calls_for_a_second_reminder(
+    retention_policy, reminded, extended, extension_days, notified
+):
+    result = RetentionCalculator(retention_policy).evaluate(
+        _media(30),
+        extension_days=extension_days,
+        extended_at=_days_ago(extended),
+        notice_required=True,
+        notice_sent_at=_days_ago(reminded),
+    )
+
+    assert result.notified is notified

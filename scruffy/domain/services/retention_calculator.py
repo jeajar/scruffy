@@ -78,7 +78,8 @@ class RetentionCalculator:
 
         extension_days pushes available_since forward. When notice_required,
         media is only deleted once a full reminder window has passed since
-        notice_sent_at, however overdue it already is.
+        notice_sent_at, however overdue it already is. An extension granted
+        after the notice calls for a second one near the new date.
         """
         if not media.is_available() or media.available_since is None:
             return RetentionResult(Verdict.KEEP)
@@ -100,24 +101,36 @@ class RetentionCalculator:
             return RetentionResult(Verdict.KEEP, days_left, notified)
 
         if notice_required:
-            waited = 0
-            extra = 0
+            today = datetime.now(UTC).date()
             # Calendar days, so a run a few seconds early does not add a day.
-            if notice_sent_at:
-                waited = (datetime.now(UTC).date() - notice_sent_at.date()).days
+            notice_ends = (
+                notice_sent_at.date() if notice_sent_at else today
+            ) + timedelta(days=policy.reminder_days)
             # The shifted date above already counts an extension. It also has
             # to lengthen the notice window if it was granted after the
             # reminder, or once the media was already overdue.
-            if extended_at and (
-                extended_at.date() > expires.date()
-                or (
-                    notice_sent_at is not None
-                    and extended_at.replace(tzinfo=None)
-                    > notice_sent_at.replace(tzinfo=None)
+            extended_since_notice = bool(
+                extension_days
+                and extended_at
+                and notice_sent_at
+                and extended_at.replace(tzinfo=None)
+                > notice_sent_at.replace(tzinfo=None)
+            )
+            if extended_since_notice:
+                notice_ends += timedelta(days=extension_days)
+            elif extended_at and extended_at.date() > expires.date():
+                notice_ends = max(
+                    notice_ends,
+                    extended_at.date()
+                    + timedelta(days=policy.reminder_days + extension_days),
                 )
-            ):
-                extra = extension_days
-            days_left = max(days_left, policy.reminder_days + extra - waited)
+            days_left = max(days_left, (notice_ends - today).days)
+
+            # The extension made that reminder's date wrong, so a new one is
+            # due, with its own full window.
+            if extended_since_notice and days_left <= policy.reminder_days:
+                notified = False
+                days_left = policy.reminder_days
 
         if days_left <= 0 and not (notice_required and not notified):
             return RetentionResult(Verdict.DELETE, days_left, notified)

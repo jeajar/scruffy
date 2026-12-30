@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-30
+
+### Added
+- Reminder emails show the deletion date, how many days an extension adds, and why the user is getting the email.
+- Deletion emails link to the media in Seerr to request it again.
+- Emails have a plain-text version and an inbox preview line.
+- A second reminder is sent when a request was extended after its first one. The media is then kept for a full reminder window after that second email, so a request extended before upgrading may be kept a few days longer.
+
+### Changed
+- Emails and the README use the icon without its dark tile.
+- Emails match the look of the web UI. Subjects name the title, seasons and deletion date.
+- The extension button is left out of reminders for requests that are already extended.
+
+### Fixed
+- Reminder and deletion emails name the seasons concerned.
+- Emails no longer show a broken image when there is no poster, or "1 days".
+
 ## [0.9.0] - 2026-12-30
 
 ### Security

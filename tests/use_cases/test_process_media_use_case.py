@@ -194,6 +194,7 @@ async def test_execute_calls_send_reminder_when_remind_true(
     assert req.request_id == sample_request.request_id
     assert med.title == reminder_media.title
     assert call_args[0][2] == 6  # days_left
+    assert call_args[1] == {"extended": False, "extension_days": 0}
     assert len(summary["reminders_sent"]) == 1
     assert summary["reminders_sent"][0]["email"] == "test@example.com"
     assert summary["reminders_sent"][0]["title"] == "Test Movie"
