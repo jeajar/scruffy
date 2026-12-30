@@ -425,7 +425,7 @@ class TestRunScheduleNow:
         # Background task runs - with TestClient we need to allow it to complete
         # TestClient runs background tasks after request
         mock_container.check_media_requests_use_case.execute_with_retention.assert_called_once_with(
-            mock_container.retention_calculator
+            mock_container.retention_calculator, []
         )
         mock_container.process_media_use_case.execute.assert_not_called()
 

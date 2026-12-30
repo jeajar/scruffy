@@ -7,16 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-29
+
 ### Changed
 - With email enabled, media is deleted only after a full reminder window has passed since its reminder was sent, however overdue it already is. A reminder that fails to send now postpones deletion. A reminder counts only for the current retention period, so re-downloaded media gets a new one. Reminders recorded by earlier versions are ignored: media already in its reminder window is emailed once more and gets a new window. With email disabled, deletion stays on schedule and no reminder is recorded.
-- A process run with any failed action is recorded as failed, with the failures listed in its summary. The CLI and sync task endpoints report it as failed.
+- A check or process run with any failed action or media lookup is recorded as failed, with the failures listed in its summary. The CLI and sync task endpoints report it as failed.
 - Process runs started within one server no longer overlap.
 - The settings API rejects `reminder_days` that is not less than `retention_days`, and applies each update as a whole.
 
 ### Fixed
-- A Radarr/Sonarr deletion that fails outright no longer removes the Seerr request, so the next run retries it.
+- A deletion that fails part-way (media manager or Seerr) is now recorded and finished by a later process run.
+- Media or requests that are already gone no longer make a deletion fail.
 - The media list cache is cleared after a process run.
 - The database is opened and migrated once per process instead of on every read.
+
+## [0.6.3] - 2026-08-09
+
+### Fixed
 - Corrected the "Seer" rename from 0.6.2 to "Seerr" (the actual name of Overseerr's successor). `SEER_URL`/`SEER_API_KEY` environment variables are now `SEERR_URL`/`SEERR_API_KEY`; existing `services.seer_*` admin settings are migrated to `services.seerr_*` on upgrade.
 - Console and file logs now include the fields passed via `extra=` on log calls (e.g. the underlying error on a failed request), instead of silently dropping them. Previously only the optional Loki handler surfaced this context, so failures were hard to diagnose without it enabled.
 

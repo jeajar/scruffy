@@ -64,8 +64,10 @@ class TestHttpClientGet:
         with respx.mock:
             respx.get("http://test.com/api").mock(return_value=httpx.Response(404))
 
-            with pytest.raises(HttpRequestError):
+            with pytest.raises(HttpRequestError) as exc_info:
                 await client.get("http://test.com/api")
+
+            assert exc_info.value.status_code == 404
 
 
 class TestHttpClientDelete:

@@ -50,9 +50,15 @@ class CheckMediaRequestsUseCase:
         logger.debug("Initialized CheckMediaRequestsUseCase")
 
     async def execute_with_retention(
-        self, retention_calculator: RetentionCalculator
+        self,
+        retention_calculator: RetentionCalculator,
+        failures: list[dict] | None = None,
     ) -> list[MediaCheckResultDTO]:
-        """Check all media requests and return DTOs with retention information."""
+        """Check all media requests and return DTOs with retention information.
+
+        Requests whose media lookup fails are left out of the result and, if a
+        failures list is given, appended to it.
+        """
         logger.info("Checking media requests with retention info")
         request_dtos = await self.request_repository.get_requests()
 
@@ -98,6 +104,16 @@ class CheckMediaRequestsUseCase:
                         "error": str(outcome),
                     },
                 )
+                if failures is not None:
+                    failures.append(
+                        {
+                            "request_id": req.request_id,
+                            "email": req.user_email,
+                            "title": f"request {req.request_id}",
+                            "action": "lookup",
+                            "error": str(outcome),
+                        }
+                    )
                 continue
             media = map_media_dto_to_entity(outcome)
             if media.is_available():

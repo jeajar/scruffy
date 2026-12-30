@@ -74,7 +74,9 @@ def mock_send_reminder_use_case():
 @pytest.fixture
 def mock_delete_media_use_case():
     """Mock DeleteMediaUseCase."""
-    return Mock(spec=DeleteMediaUseCase)
+    mock = Mock(spec=DeleteMediaUseCase)
+    mock.pending.return_value = []
+    return mock
 
 
 @pytest.fixture
@@ -150,7 +152,7 @@ async def test_execute_calls_check_use_case(
     summary = await use_case.execute()
 
     mock_check_use_case.execute_with_retention.assert_called_once_with(
-        use_case.retention_calculator
+        use_case.retention_calculator, []
     )
     assert summary == {
         "reminders_sent": [],
@@ -335,7 +337,7 @@ async def test_execute_handles_empty_results(use_case, mock_check_use_case):
 
     # Should complete without errors
     mock_check_use_case.execute_with_retention.assert_called_once_with(
-        use_case.retention_calculator
+        use_case.retention_calculator, []
     )
     assert summary == {
         "reminders_sent": [],
@@ -430,3 +432,26 @@ async def test_execute_does_not_remind_or_delete_extended_request_in_safe_zone(
         "deletions": [],
         "failures": [],
     }
+
+
+@pytest.mark.asyncio
+async def test_execute_finishes_pending_deletions(
+    use_case, mock_check_use_case, mock_delete_media_use_case
+):
+    """A deletion no longer visible to the check is retried and reported."""
+    pending = Mock(request_id=7, user_email="a@b.c", title="Gone")
+
+    async def check(_calculator, failures):
+        failures.append(
+            {"request_id": 7, "title": "request 7", "action": "lookup", "error": "404"}
+        )
+        return []
+
+    mock_check_use_case.execute_with_retention = check
+    mock_delete_media_use_case.pending.return_value = [pending]
+    mock_delete_media_use_case.retry.return_value = True
+
+    summary = await use_case.execute()
+
+    assert summary["deletions"] == [{"email": "a@b.c", "title": "Gone"}]
+    assert summary["failures"] == []

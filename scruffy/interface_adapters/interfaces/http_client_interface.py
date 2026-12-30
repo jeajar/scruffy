@@ -13,8 +13,12 @@ class HttpRequestError(Exception):
 
     Covers connection failures, timeouts, and HTTP errors. Callers in
     interface_adapters can catch this without depending on the underlying
-    transport (e.g. httpx).
+    transport (e.g. httpx). status_code is set for HTTP error responses.
     """
+
+    def __init__(self, message: str, status_code: int | None = None):
+        super().__init__(message)
+        self.status_code = status_code
 
 
 class IHttpClient(ABC):

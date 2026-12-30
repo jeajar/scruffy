@@ -53,38 +53,59 @@ class ProcessMediaUseCase:
         - failures: actions (or deletion notices) that failed
         """
         logger.info("Starting media processing")
+        lookup_failures: list[dict] = []
         results = await self.check_use_case.execute_with_retention(
-            self.retention_calculator
+            self.retention_calculator, lookup_failures
         )
+
+        # Unfinished deletions: available media goes through the normal rules
+        # below; the rest no longer shows up there and is finished directly.
+        evaluated = {r.request.request_id: r for r in results}
+        retries = []
+        pending_ids = set()
+        for pending in await self.delete_media_use_case.pending():
+            pending_ids.add(pending.request_id)
+            current = evaluated.get(pending.request_id)
+            if current is None:
+                retries.append(pending)
+            elif not current.retention.delete:
+                await self.delete_media_use_case.discard(pending.request_id)
+
         to_handle = [r for r in results if r.retention.remind or r.retention.delete]
         outcomes = await asyncio.gather(
             *[self._handle_result(r) for r in to_handle], return_exceptions=True
+        )
+        retried = await asyncio.gather(
+            *[self.delete_media_use_case.retry(p) for p in retries],
+            return_exceptions=True,
         )
 
         summary: dict[str, list[dict]] = {
             "reminders_sent": [],
             "needs_attention": [],
             "deletions": [],
-            "failures": [],
+            # A failed lookup is expected for a deletion being finished
+            "failures": [
+                {k: v for k, v in failure.items() if k != "request_id"}
+                for failure in lookup_failures
+                if failure["request_id"] not in pending_ids
+            ],
         }
+        for pending, outcome in zip(retries, retried, strict=True):
+            if outcome is None:
+                continue
+            item = {"email": pending.user_email, "title": pending.title}
+            self._record_deletion(summary, item, outcome)
         for result, outcome in zip(to_handle, outcomes, strict=True):
             item = {"email": result.request.user_email, "title": result.media.title}
             deleting = result.retention.delete
-            if isinstance(outcome, BaseException):
-                action = "deletion" if deleting else "reminder"
-                logger.error(
-                    "Process media action failed",
-                    extra={**item, "action": action, "error": str(outcome)},
-                )
+            if deleting:
+                self._record_deletion(summary, item, outcome)
+            elif isinstance(outcome, BaseException):
+                logger.error("Reminder failed", extra={**item, "error": str(outcome)})
                 summary["failures"].append(
-                    {**item, "action": action, "error": str(outcome)}
+                    {**item, "action": "reminder", "error": str(outcome)}
                 )
-            elif deleting:
-                summary["deletions"].append(item)
-                if not outcome:
-                    summary["failures"].append(
-                        {**item, "action": "deletion notice", "error": "not sent"}
-                    )
             else:
                 key = "reminders_sent" if outcome else "needs_attention"
                 summary[key].append({**item, "days_left": result.retention.days_left})
@@ -97,6 +118,22 @@ class ProcessMediaUseCase:
             },
         )
         return summary
+
+    @staticmethod
+    def _record_deletion(
+        summary: dict[str, list[dict]], item: dict, outcome: bool | BaseException
+    ) -> None:
+        if isinstance(outcome, BaseException):
+            logger.error("Deletion failed", extra={**item, "error": str(outcome)})
+            summary["failures"].append(
+                {**item, "action": "deletion", "error": str(outcome)}
+            )
+            return
+        summary["deletions"].append(item)
+        if not outcome:
+            summary["failures"].append(
+                {**item, "action": "deletion notice", "error": "not sent"}
+            )
 
     async def _handle_result(self, result: MediaCheckResultDTO) -> bool:
         """Carry out the single action a result calls for."""

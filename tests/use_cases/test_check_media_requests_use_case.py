@@ -250,3 +250,25 @@ async def test_execute_with_retention_handles_tv_requests(
     assert result.request.type == "tv"
     assert result.request.seasons == [1, 2]
     assert result.media.seasons == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_execute_with_retention_reports_failed_lookups(
+    mock_request_repository,
+    mock_media_repository,
+    sample_request_dto_movie,
+    retention_policy,
+):
+    mock_request_repository.get_requests = AsyncMock(
+        return_value=[sample_request_dto_movie]
+    )
+    mock_media_repository.get_media = AsyncMock(side_effect=RuntimeError("down"))
+    use_case = CheckMediaRequestsUseCase(mock_request_repository, mock_media_repository)
+    failures: list[dict] = []
+
+    results = await use_case.execute_with_retention(
+        RetentionCalculator(retention_policy), failures
+    )
+
+    assert results == []
+    assert [(f["action"], f["error"]) for f in failures] == [("lookup", "down")]

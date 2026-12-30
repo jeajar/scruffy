@@ -11,6 +11,7 @@ from scruffy.frameworks_and_drivers.config.settings import settings
 from scruffy.frameworks_and_drivers.database import (  # noqa: F401
     extension_model,
     job_run_model,
+    pending_deletion_model,
     reminder_model,
     schedule_model,
     settings_model,

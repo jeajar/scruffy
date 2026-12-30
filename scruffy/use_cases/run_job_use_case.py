@@ -47,26 +47,28 @@ class RunJobUseCase:
         results = []
         try:
             if job_type == "check":
+                failures: list[dict] = []
                 results = await self.check_use_case.execute_with_retention(
-                    self.retention_calculator
+                    self.retention_calculator, failures
                 )
                 summary = {
                     "items_checked": len(results),
                     "needing_attention": sum(
                         1 for r in results if r.retention.remind or r.retention.delete
                     ),
+                    "failures": failures,
                 }
             else:
                 # Overlapping runs would send and delete twice
                 async with self._process_lock:
                     summary = await self.process_use_case.execute()
-                failures = (summary or {}).get("failures")
-                if failures:
-                    first = failures[0]
-                    error = (
-                        f"{len(failures)} action(s) failed; first: "
-                        f"{first['action']} of {first['title']}: {first['error']}"
-                    )
+            failures = (summary or {}).get("failures") or []
+            if failures:
+                first = failures[0]
+                error = (
+                    f"{len(failures)} action(s) failed; first: "
+                    f"{first['action']} of {first['title']}: {first['error']}"
+                )
             success = error is None
         except Exception as e:
             error = str(e)

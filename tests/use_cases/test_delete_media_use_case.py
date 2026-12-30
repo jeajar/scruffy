@@ -1,7 +1,7 @@
 """Tests for DeleteMediaUseCase."""
 
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -11,6 +11,14 @@ from scruffy.domain.value_objects.media_status import MediaStatus
 from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.domain.value_objects.request_status import RequestStatus
 from scruffy.use_cases.delete_media_use_case import DeleteMediaUseCase
+from scruffy.use_cases.dtos.pending_deletion_dto import PendingDeletionDTO
+from scruffy.use_cases.dtos.request_dto import RequestDTO
+from scruffy.use_cases.interfaces.media_repository_interface import (
+    MediaNotFoundError,
+)
+from scruffy.use_cases.interfaces.pending_deletion_repository_interface import (
+    PendingDeletionRepositoryInterface,
+)
 
 
 @pytest.fixture
@@ -20,6 +28,7 @@ def use_case(mock_media_repository, mock_request_repository, mock_notification_s
         mock_media_repository,
         mock_request_repository,
         mock_notification_service,
+        Mock(spec=PendingDeletionRepositoryInterface),
     )
 
 
@@ -197,3 +206,69 @@ async def test_media_manager_failure_leaves_request_for_retry(
 
     mock_request_repository.delete_request.assert_not_called()
     mock_request_repository.delete_media.assert_not_called()
+
+
+PENDING = PendingDeletionDTO(
+    request_id=1,
+    user_email="test@example.com",
+    media_type=MediaType.TV,
+    external_service_id=101,
+    media_id=99,
+    seasons=[1],
+    title="Show",
+    poster="",
+)
+
+
+@pytest.mark.asyncio
+async def test_seerr_failure_stays_pending(
+    use_case, mock_request_repository, sample_request, sample_media
+):
+    """A deletion that fails part-way keeps its record for the next run."""
+    mock_request_repository.delete_request = AsyncMock(side_effect=RuntimeError("down"))
+
+    with pytest.raises(RuntimeError):
+        await use_case.execute(sample_request, sample_media)
+
+    use_case.pending_repository.add.assert_called_once()
+    use_case.pending_repository.remove.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_retry_finishes_when_media_is_gone(
+    use_case, mock_media_repository, mock_request_repository
+):
+    mock_media_repository.get_media = AsyncMock(side_effect=MediaNotFoundError)
+    mock_request_repository.get_requests = AsyncMock(return_value=[])
+
+    assert await use_case.retry(PENDING) is True
+
+    mock_request_repository.delete_request.assert_awaited_once_with(1)
+    use_case.pending_repository.remove.assert_called_once_with(1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("available", [True, False])
+async def test_retry_deletes_nothing_if_wanted(
+    use_case, mock_media_repository, mock_request_repository, available
+):
+    """Neither re-downloaded media nor a newer request is touched."""
+    mock_media_repository.get_media = AsyncMock(return_value=Mock(available=available))
+    newer = RequestDTO(
+        user_id=2,
+        user_email="other@example.com",
+        type="tv",
+        request_id=2,
+        request_status=RequestStatus.APPROVED,
+        updated_at=datetime.now(UTC),
+        media_id=99,
+        media_status=MediaStatus.PROCESSING,
+        external_service_id=101,
+        seasons=[1],
+    )
+    mock_request_repository.get_requests = AsyncMock(return_value=[newer])
+
+    assert await use_case.retry(PENDING) is None
+
+    mock_media_repository.delete_media.assert_not_called()
+    mock_request_repository.delete_request.assert_not_called()

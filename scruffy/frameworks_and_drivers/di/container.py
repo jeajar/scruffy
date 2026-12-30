@@ -7,6 +7,9 @@ from scruffy.domain.services.retention_calculator import RetentionCalculator
 from scruffy.frameworks_and_drivers.database.database import get_engine
 from scruffy.frameworks_and_drivers.database.extension_store import ExtensionStore
 from scruffy.frameworks_and_drivers.database.job_run_store import JobRunStore
+from scruffy.frameworks_and_drivers.database.pending_deletion_store import (
+    PendingDeletionStore,
+)
 from scruffy.frameworks_and_drivers.database.reminder_store import ReminderStore
 from scruffy.frameworks_and_drivers.database.settings_store import (
     SettingsProvider,
@@ -82,6 +85,7 @@ class Container:
             self._media_repository,
             self._seerr_gateway,
             self._notification_service,
+            PendingDeletionStore(self._database_engine),
         )
         self._request_extension_use_case = RequestExtensionUseCase(
             self._extension_store,

@@ -8,6 +8,7 @@ from typing import Any, cast
 from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.interface_adapters.gateways.poster import extract_poster_url
 from scruffy.interface_adapters.interfaces.http_client_interface import (
+    HttpRequestError,
     IHttpClient,
 )
 from scruffy.interface_adapters.interfaces.settings_provider_interface import (
@@ -15,6 +16,7 @@ from scruffy.interface_adapters.interfaces.settings_provider_interface import (
 )
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 from scruffy.use_cases.interfaces.media_repository_interface import (
+    MediaNotFoundError,
     MediaRepositoryInterface,
 )
 
@@ -71,10 +73,15 @@ class SonarrGateway(MediaRepositoryInterface):
             extra={"external_service_id": external_service_id, "seasons": seasons},
         )
 
-        series = await self.http_client.get(
-            f"{base_url}/api/v3/series/{external_service_id}",
-            headers=headers,
-        )
+        try:
+            series = await self.http_client.get(
+                f"{base_url}/api/v3/series/{external_service_id}",
+                headers=headers,
+            )
+        except HttpRequestError as e:
+            if e.status_code == 404:
+                raise MediaNotFoundError(str(e)) from e
+            raise
 
         available = True
         latest_date = None
@@ -153,9 +160,17 @@ class SonarrGateway(MediaRepositoryInterface):
             extra={"external_service_id": external_service_id, "seasons": seasons},
         )
 
-        await self.update_season_monitoring(external_service_id, seasons)
-        await self.delete_season_files(external_service_id, seasons)
-        await self._delete_empty_series(external_service_id)
+        try:
+            await self.update_season_monitoring(external_service_id, seasons)
+            await self.delete_season_files(external_service_id, seasons)
+            await self._delete_empty_series(external_service_id)
+        except HttpRequestError as e:
+            if e.status_code != 404:
+                raise
+            logger.info(
+                "Series already gone",
+                extra={"external_service_id": external_service_id},
+            )
 
         logger.info(
             "Seasons deleted successfully",
@@ -211,10 +226,14 @@ class SonarrGateway(MediaRepositoryInterface):
         """Delete episode files by their Sonarr internal IDs one at a time."""
         base_url, headers = self._get_config()
         for episode_id in episode_file_ids:
-            await self.http_client.delete(
-                f"{base_url}/api/v3/episodefile/{episode_id}",
-                headers=headers,
-            )
+            try:
+                await self.http_client.delete(
+                    f"{base_url}/api/v3/episodefile/{episode_id}",
+                    headers=headers,
+                )
+            except HttpRequestError as e:
+                if e.status_code != 404:
+                    raise
 
     async def update_season_monitoring(
         self, series_id: int, seasons_to_unmonitor: list[int]
