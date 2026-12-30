@@ -74,7 +74,9 @@ def mock_send_reminder_use_case():
 @pytest.fixture
 def mock_delete_media_use_case():
     """Mock DeleteMediaUseCase."""
-    return Mock(spec=DeleteMediaUseCase)
+    mock = Mock(spec=DeleteMediaUseCase)
+    mock.pending.return_value = []
+    return mock
 
 
 @pytest.fixture
@@ -150,12 +152,13 @@ async def test_execute_calls_check_use_case(
     summary = await use_case.execute()
 
     mock_check_use_case.execute_with_retention.assert_called_once_with(
-        use_case.retention_calculator
+        use_case.retention_calculator, []
     )
     assert summary == {
         "reminders_sent": [],
         "needs_attention": [],
         "deletions": [],
+        "failures": [],
     }
 
 
@@ -209,7 +212,7 @@ async def test_execute_calls_delete_media_when_delete_true(
 ):
     """Test execute calls delete_media_use_case when delete is True (media 31 days old)."""
     result = _make_check_result(
-        sample_request, sample_media, remind=True, delete=True, days_left=0
+        sample_request, sample_media, remind=False, delete=True, days_left=0
     )
     mock_check_use_case.execute_with_retention = AsyncMock(return_value=[result])
     mock_delete_media_use_case.execute = AsyncMock()
@@ -230,27 +233,29 @@ async def test_execute_calls_delete_media_when_delete_true(
 
 
 @pytest.mark.asyncio
-async def test_execute_calls_both_remind_and_delete_when_both_true(
+async def test_execute_reports_failed_actions(
     use_case,
     mock_check_use_case,
-    mock_send_reminder_use_case,
     mock_delete_media_use_case,
     sample_request,
     sample_media,
 ):
-    """Test execute calls both remind and delete when both are True."""
-    result = _make_check_result(
-        sample_request, sample_media, remind=True, delete=True, days_left=0
-    )
+    """A failed deletion appears in failures, not in deletions."""
+    result = _make_check_result(sample_request, sample_media, remind=False, delete=True)
     mock_check_use_case.execute_with_retention = AsyncMock(return_value=[result])
-    mock_send_reminder_use_case.execute = AsyncMock()
-    mock_delete_media_use_case.execute = AsyncMock()
+    mock_delete_media_use_case.execute = AsyncMock(side_effect=RuntimeError("down"))
 
-    await use_case.execute()
+    summary = await use_case.execute()
 
-    # Both should be called when delete is True (past retention)
-    mock_send_reminder_use_case.execute.assert_called_once()
-    mock_delete_media_use_case.execute.assert_called_once()
+    assert summary["deletions"] == []
+    assert summary["failures"] == [
+        {
+            "email": "test@example.com",
+            "title": "Test Movie",
+            "action": "deletion",
+            "error": "down",
+        }
+    ]
 
 
 @pytest.mark.asyncio
@@ -305,7 +310,7 @@ async def test_execute_handles_multiple_media(
     )
 
     result1 = _make_check_result(
-        request1, media1, remind=True, delete=True, days_left=0
+        request1, media1, remind=False, delete=True, days_left=0
     )
     result2 = _make_check_result(
         request2, media2, remind=True, delete=False, days_left=6
@@ -318,8 +323,8 @@ async def test_execute_handles_multiple_media(
 
     await use_case.execute()
 
-    # Should process both: 2 reminders (both in remind zone), 1 delete (only media1)
-    assert mock_send_reminder_use_case.execute.call_count == 2
+    # One action each: media1 deleted, media2 reminded
+    assert mock_send_reminder_use_case.execute.call_count == 1
     assert mock_delete_media_use_case.execute.call_count == 1
 
 
@@ -332,12 +337,13 @@ async def test_execute_handles_empty_results(use_case, mock_check_use_case):
 
     # Should complete without errors
     mock_check_use_case.execute_with_retention.assert_called_once_with(
-        use_case.retention_calculator
+        use_case.retention_calculator, []
     )
     assert summary == {
         "reminders_sent": [],
         "needs_attention": [],
         "deletions": [],
+        "failures": [],
     }
 
 
@@ -367,11 +373,11 @@ async def test_execute_adds_to_needs_attention_when_reminder_already_sent(
         reminder_sent=True,
     )
     mock_check_use_case.execute_with_retention = AsyncMock(return_value=[result])
-    mock_send_reminder_use_case.execute = AsyncMock()
+    mock_send_reminder_use_case.execute = AsyncMock(return_value=False)
 
     summary = await use_case.execute()
 
-    mock_send_reminder_use_case.execute.assert_called_once()
+    mock_send_reminder_use_case.execute.assert_not_called()
     assert len(summary["reminders_sent"]) == 0
     assert len(summary["needs_attention"]) == 1
     assert summary["needs_attention"][0]["title"] == "Already Reminded Movie"
@@ -424,4 +430,28 @@ async def test_execute_does_not_remind_or_delete_extended_request_in_safe_zone(
         "reminders_sent": [],
         "needs_attention": [],
         "deletions": [],
+        "failures": [],
     }
+
+
+@pytest.mark.asyncio
+async def test_execute_finishes_pending_deletions(
+    use_case, mock_check_use_case, mock_delete_media_use_case
+):
+    """A deletion no longer visible to the check is retried and reported."""
+    pending = Mock(request_id=7, user_email="a@b.c", title="Gone")
+
+    async def check(_calculator, failures):
+        failures.append(
+            {"request_id": 7, "title": "request 7", "action": "lookup", "error": "404"}
+        )
+        return []
+
+    mock_check_use_case.execute_with_retention = check
+    mock_delete_media_use_case.pending.return_value = [pending]
+    mock_delete_media_use_case.retry.return_value = True
+
+    summary = await use_case.execute()
+
+    assert summary["deletions"] == [{"email": "a@b.c", "title": "Gone"}]
+    assert summary["failures"] == []

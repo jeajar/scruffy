@@ -15,6 +15,7 @@ from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
+from scruffy.frameworks_and_drivers.api.routes.media import invalidate_media_list_cache
 from scruffy.frameworks_and_drivers.api.scheduler import (
     shutdown_scheduler,
     start_scheduler,
@@ -53,7 +54,7 @@ async def lifespan(app: FastAPI):
     logger.info("Starting Scruffy API server")
 
     # Initialize dependency injection container
-    app.state.container = Container()
+    app.state.container = Container(on_media_changed=invalidate_media_list_cache)
     logger.info("Dependency injection container initialized")
 
     # Start background scheduler (loads schedule jobs from DB)

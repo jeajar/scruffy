@@ -2,10 +2,13 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from scruffy.domain.entities.media import Media
 from scruffy.domain.services.retention_calculator import (
     RetentionCalculator,
     RetentionResult,
+    Verdict,
 )
 from scruffy.domain.value_objects.retention_policy import RetentionPolicy
 
@@ -74,7 +77,7 @@ def test_evaluate_media_should_delete(retention_policy):
     result = calculator.evaluate(media)
 
     assert result.delete is True
-    assert result.remind is True  # Should also remind when deleting
+    assert result.remind is False  # exactly one verdict
     assert result.days_left < 0
 
 
@@ -202,3 +205,55 @@ def test_evaluate_with_extension_days(retention_policy):
     assert result_ext.remind is False
     assert result_ext.delete is False
     assert result_ext.days_left == 13
+
+
+def _media(age_days):
+    return Media(
+        id=1,
+        title="Test Movie",
+        available=True,
+        available_since=datetime.now(UTC) - timedelta(days=age_days),
+        size_on_disk=1,
+        poster="",
+        seasons=[],
+    )
+
+
+def _days_ago(days):
+    return None if days is None else datetime.now(UTC) - timedelta(days=days)
+
+
+@pytest.mark.parametrize(
+    ("age", "reminded", "extended", "verdict", "days_left"),
+    [
+        (100, None, None, Verdict.REMIND, 7),  # overdue, never told: full window
+        (100, 0, None, Verdict.REMIND, 7),
+        (100, 6, None, Verdict.REMIND, 1),
+        (100, 7, None, Verdict.DELETE, 0),
+        (30, 7, None, Verdict.DELETE, 0),  # normal flow is unchanged
+        (26, 0, None, Verdict.REMIND, 7),  # late first reminder
+        # extended before the reminder: counted once, deleted on day 37
+        (30, None, 25, Verdict.REMIND, 7),
+        (37, 7, 32, Verdict.DELETE, 0),
+        # extended after the reminder, deleted on day 37
+        (30, 7, 5, Verdict.REMIND, 7),
+        (37, 14, 12, Verdict.DELETE, 0),
+        # already overdue when extended: still gets the extra days
+        (100, None, 0, Verdict.REMIND, 14),
+        (100, 7, 7, Verdict.REMIND, 7),
+        (100, 14, 14, Verdict.DELETE, 0),
+        # reminder from before this period: a new one is due
+        (30, 40, None, Verdict.REMIND, 7),
+    ],
+)
+def test_notice_window(retention_policy, age, reminded, extended, verdict, days_left):
+    """Deletion requires a full reminder window after a current reminder."""
+    result = RetentionCalculator(retention_policy).evaluate(
+        _media(age),
+        extension_days=0 if extended is None else 7,
+        extended_at=_days_ago(extended),
+        notice_required=True,
+        notice_sent_at=_days_ago(reminded),
+    )
+
+    assert (result.verdict, result.days_left) == (verdict, days_left)

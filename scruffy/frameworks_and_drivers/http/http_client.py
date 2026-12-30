@@ -10,6 +10,11 @@ from scruffy.interface_adapters.interfaces.http_client_interface import (
 )
 
 
+def _request_error(e: httpx.HTTPError) -> HttpRequestError:
+    response = getattr(e, "response", None)
+    return HttpRequestError(str(e), None if response is None else response.status_code)
+
+
 class HttpClient(IHttpClient):
     """httpx-based implementation of HttpClientInterface."""
 
@@ -29,7 +34,7 @@ class HttpClient(IHttpClient):
             response.raise_for_status()
             return response.json()
         except (httpx.RequestError, httpx.HTTPStatusError) as e:
-            raise HttpRequestError(str(e)) from e
+            raise _request_error(e) from e
 
     async def delete(
         self,
@@ -42,7 +47,7 @@ class HttpClient(IHttpClient):
             response = await self._client.delete(url, headers=headers, params=params)
             response.raise_for_status()
         except (httpx.RequestError, httpx.HTTPStatusError) as e:
-            raise HttpRequestError(str(e)) from e
+            raise _request_error(e) from e
 
     async def put(
         self,
@@ -56,7 +61,7 @@ class HttpClient(IHttpClient):
             response.raise_for_status()
             return response.json()
         except (httpx.RequestError, httpx.HTTPStatusError) as e:
-            raise HttpRequestError(str(e)) from e
+            raise _request_error(e) from e
 
     async def aclose(self) -> None:
         """Close the underlying HTTP client. Call on application shutdown."""

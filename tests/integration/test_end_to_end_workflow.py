@@ -3,17 +3,13 @@
 import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
 import respx
 
 from scruffy.frameworks_and_drivers.config.settings import settings as app_settings
-from scruffy.frameworks_and_drivers.database.settings_store import (
-    ServicesConfig,
-    invalidate_services_config_cache,
-)
 from scruffy.frameworks_and_drivers.di.container import Container
 
 # Test URLs used by respx mocks; must match mock_settings patches
@@ -40,7 +36,6 @@ def _mock_settings():
         "reminder_days": 7,
         "email_enabled": False,
     }
-    invalidate_services_config_cache()
     patches = [patch.object(app_settings, k, v) for k, v in mock_values.items()]
     with patch(
         "scruffy.frameworks_and_drivers.database.settings_store.settings",
@@ -142,24 +137,9 @@ async def test_complete_workflow_check_remind_delete(_mock_settings, in_memory_e
                 return_value=httpx.Response(200)
             )
 
-            # Patch get_engine at source so Container and SettingsProvider use test DB
-            invalidate_services_config_cache()
-            test_config = ServicesConfig()
-            test_config.seerr_url = seerr_base
-            test_config.seerr_api_key = "seerr-key"
-            test_config.radarr_url = radarr_base
-            test_config.radarr_api_key = "radarr-key"
-            test_config.sonarr_url = SONARR_BASE
-            test_config.sonarr_api_key = "sonarr-key"
-            with (
-                patch(
-                    "scruffy.frameworks_and_drivers.database.database.get_engine",
-                    return_value=in_memory_engine,
-                ),
-                patch(
-                    "scruffy.frameworks_and_drivers.database.settings_store._services_config_cache",
-                    test_config,
-                ),
+            with patch(
+                "scruffy.frameworks_and_drivers.di.container.get_engine",
+                return_value=in_memory_engine,
             ):
                 container = Container()
 
@@ -242,28 +222,22 @@ async def test_complete_workflow_remind_only(_mock_settings, in_memory_engine):
                 )
             )
 
-            invalidate_services_config_cache()
-            test_config = ServicesConfig()
-            test_config.seerr_url = seerr_base
-            test_config.seerr_api_key = "seerr-key"
-            test_config.radarr_url = radarr_base
-            test_config.radarr_api_key = "radarr-key"
-            test_config.sonarr_url = SONARR_BASE
-            test_config.sonarr_api_key = "sonarr-key"
-            with (
-                patch(
-                    "scruffy.frameworks_and_drivers.database.database.get_engine",
-                    return_value=in_memory_engine,
-                ),
-                patch(
-                    "scruffy.frameworks_and_drivers.database.settings_store._services_config_cache",
-                    test_config,
-                ),
+            with patch(
+                "scruffy.frameworks_and_drivers.di.container.get_engine",
+                return_value=in_memory_engine,
             ):
                 container = Container()
 
                 # Execute process use case (should remind, not delete)
-                await container.process_media_use_case.execute()
+                with (
+                    patch.object(app_settings, "email_enabled", True),
+                    patch(
+                        "scruffy.frameworks_and_drivers.email.fastmail_client.FastMail"
+                    ) as fastmail,
+                ):
+                    fastmail.return_value.send_message = AsyncMock()
+                    await container.process_media_use_case.execute()
+                    fastmail.return_value.send_message.assert_awaited_once()
 
             # Verify no delete was called
             delete_calls = [

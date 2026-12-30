@@ -1,15 +1,20 @@
 """Dependency injection container for Scruffy application."""
 
 import logging
+from collections.abc import Callable
 
 from scruffy.domain.services.retention_calculator import RetentionCalculator
 from scruffy.frameworks_and_drivers.database.database import get_engine
 from scruffy.frameworks_and_drivers.database.extension_store import ExtensionStore
+from scruffy.frameworks_and_drivers.database.job_run_store import JobRunStore
+from scruffy.frameworks_and_drivers.database.pending_deletion_store import (
+    PendingDeletionStore,
+)
 from scruffy.frameworks_and_drivers.database.reminder_store import ReminderStore
 from scruffy.frameworks_and_drivers.database.settings_store import (
     SettingsProvider,
-    get_extension_days,
     get_retention_policy,
+    read_settings,
 )
 from scruffy.frameworks_and_drivers.email.fastmail_client import FastMailClient
 from scruffy.frameworks_and_drivers.http.http_client import HttpClient
@@ -29,6 +34,7 @@ from scruffy.use_cases.interfaces.notification_service_interface import (
 )
 from scruffy.use_cases.process_media_use_case import ProcessMediaUseCase
 from scruffy.use_cases.request_extension_use_case import RequestExtensionUseCase
+from scruffy.use_cases.run_job_use_case import RunJobUseCase
 from scruffy.use_cases.send_reminder_use_case import SendReminderUseCase
 
 logger = logging.getLogger(__name__)
@@ -37,7 +43,7 @@ logger = logging.getLogger(__name__)
 class Container:
     """Dependency injection container."""
 
-    def __init__(self):
+    def __init__(self, on_media_changed: Callable[[], None] | None = None):
         """Initialize container and wire up dependencies."""
         logger.info("Initializing dependency injection container")
 
@@ -59,7 +65,7 @@ class Container:
         self._reminder_store = ReminderStore(self._database_engine)
         self._extension_store = ExtensionStore(
             self._database_engine,
-            extension_days_provider=get_extension_days,
+            extension_days_provider=lambda: read_settings().extension_days,
         )
         self._notification_service = EmailNotificationService(self._email_client)
 
@@ -70,6 +76,7 @@ class Container:
             self._media_repository,
             self._extension_store,
             self._reminder_store,
+            self._notification_service,
         )
         self._send_reminder_use_case = SendReminderUseCase(
             self._reminder_store, self._notification_service
@@ -78,6 +85,7 @@ class Container:
             self._media_repository,
             self._seerr_gateway,
             self._notification_service,
+            PendingDeletionStore(self._database_engine),
         )
         self._request_extension_use_case = RequestExtensionUseCase(
             self._extension_store,
@@ -91,6 +99,14 @@ class Container:
             self._send_reminder_use_case,
             self._delete_media_use_case,
             get_retention_policy,
+        )
+
+        self._run_job_use_case = RunJobUseCase(
+            self._check_use_case,
+            self._process_use_case,
+            self._retention_calculator,
+            JobRunStore(self._database_engine),
+            on_media_changed,
         )
 
         logger.info(
@@ -116,6 +132,11 @@ class Container:
     def process_media_use_case(self) -> ProcessMediaUseCase:
         """Get process media use case."""
         return self._process_use_case
+
+    @property
+    def run_job_use_case(self) -> RunJobUseCase:
+        """Get run job use case."""
+        return self._run_job_use_case
 
     @property
     def seerr_gateway(self) -> SeerrGateway:

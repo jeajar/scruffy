@@ -58,6 +58,8 @@ function JobRunSummaryContent({ summary }: { summary: JobRunSummary }) {
   const hasLegacyReminders =
     !hasRemindersSent && !hasNeedsAttention && legacyReminders.length > 0;
   const hasDeletions = deletions.length > 0;
+  const failures = Array.isArray(summary.failures) ? summary.failures : [];
+  const hasFailures = failures.length > 0;
   const hasCheck = summary.items_checked !== undefined;
 
   if (
@@ -65,6 +67,7 @@ function JobRunSummaryContent({ summary }: { summary: JobRunSummary }) {
     !hasNeedsAttention &&
     !hasLegacyReminders &&
     !hasDeletions &&
+    !hasFailures &&
     !hasCheck
   ) {
     return <span className="text-gray-500 text-sm">No details</span>;
@@ -115,6 +118,18 @@ function JobRunSummaryContent({ summary }: { summary: JobRunSummary }) {
             {legacyReminders.map((r, i) => (
               <li key={i}>
                 {r.title} → {r.email} ({r.days_left} days left)
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {hasFailures && (
+        <div>
+          <span className="font-medium text-red-400">Failed: </span>
+          <ul className="list-disc list-inside mt-1 space-y-0.5">
+            {failures.map((f, i) => (
+              <li key={i}>
+                {f.title} ({f.action}): {f.error}
               </li>
             ))}
           </ul>
@@ -259,6 +274,7 @@ function JobsPage() {
                                   run.summary.needs_attention?.length ||
                                   run.summary.reminders?.length ||
                                   run.summary.deletions?.length ||
+                                  run.summary.failures?.length ||
                                   run.summary.items_checked !== undefined) ? (
                                   <Button
                                     variant="ghost"

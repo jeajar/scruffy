@@ -1,0 +1,19 @@
+"""DTO for a deletion that has started but not finished."""
+
+from dataclasses import dataclass
+
+from scruffy.domain.value_objects.media_type import MediaType
+
+
+@dataclass(frozen=True)
+class PendingDeletionDTO:
+    """Everything needed to finish a deletion without the original request."""
+
+    request_id: int
+    user_email: str
+    media_type: MediaType
+    external_service_id: int
+    media_id: int
+    seasons: list[int]
+    title: str
+    poster: str

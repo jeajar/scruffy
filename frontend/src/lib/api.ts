@@ -304,6 +304,7 @@ export interface JobRunSummary {
   /** Items below threshold but already reminded - no email this run (new format) */
   needs_attention?: JobRunSummaryReminder[];
   deletions?: JobRunSummaryDeletion[];
+  failures?: (JobRunSummaryDeletion & { action: string; error: string })[];
   /** Legacy: combined reminders (before we distinguished sent vs attention) */
   reminders?: JobRunSummaryReminder[];
   items_checked?: number;

@@ -6,6 +6,7 @@ from datetime import datetime
 from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.interface_adapters.gateways.poster import extract_poster_url
 from scruffy.interface_adapters.interfaces.http_client_interface import (
+    HttpRequestError,
     IHttpClient,
 )
 from scruffy.interface_adapters.interfaces.settings_provider_interface import (
@@ -13,6 +14,7 @@ from scruffy.interface_adapters.interfaces.settings_provider_interface import (
 )
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 from scruffy.use_cases.interfaces.media_repository_interface import (
+    MediaNotFoundError,
     MediaRepositoryInterface,
 )
 
@@ -69,10 +71,15 @@ class RadarrGateway(MediaRepositoryInterface):
             extra={"external_service_id": external_service_id},
         )
 
-        data = await self.http_client.get(
-            f"{base_url}/api/v3/movie/{external_service_id}",
-            headers=headers,
-        )
+        try:
+            data = await self.http_client.get(
+                f"{base_url}/api/v3/movie/{external_service_id}",
+                headers=headers,
+            )
+        except HttpRequestError as e:
+            if e.status_code == 404:
+                raise MediaNotFoundError(str(e)) from e
+            raise
 
         poster = self._get_movie_poster(data.get("images", []))
         added_at = data.get("movieFile", {}).get("dateAdded")
@@ -111,11 +118,15 @@ class RadarrGateway(MediaRepositoryInterface):
             extra={"external_service_id": external_service_id},
         )
 
-        await self.http_client.delete(
-            f"{base_url}/api/v3/movie/{external_service_id}",
-            headers=headers,
-            params={"deleteFiles": "true"},
-        )
+        try:
+            await self.http_client.delete(
+                f"{base_url}/api/v3/movie/{external_service_id}",
+                headers=headers,
+                params={"deleteFiles": "true"},
+            )
+        except HttpRequestError as e:
+            if e.status_code != 404:
+                raise
 
         logger.info(
             "Movie deleted successfully",

@@ -10,23 +10,8 @@ from scruffy.frameworks_and_drivers.api.auth import AdminUser
 from scruffy.frameworks_and_drivers.api.dependencies import ContainerDep
 from scruffy.frameworks_and_drivers.api.routes.media import invalidate_media_list_cache
 from scruffy.frameworks_and_drivers.database.settings_store import (
-    get_app_base_url,
-    get_email_config,
-    get_extension_days,
-    get_radarr_api_key,
-    get_radarr_url,
-    get_reminder_days,
-    get_retention_days,
-    get_seerr_api_key,
-    get_seerr_url,
-    get_sonarr_api_key,
-    get_sonarr_url,
-    set_app_base_url,
-    set_email_config,
-    set_extension_days,
-    set_reminder_days,
-    set_retention_days,
-    set_services_config,
+    read_settings,
+    update_settings,
 )
 from scruffy.interface_adapters.gateways.radarr_gateway import RadarrGateway
 from scruffy.interface_adapters.gateways.seerr_gateway import SeerrGateway
@@ -142,42 +127,60 @@ class SettingsUpdate(BaseModel):
 
 def _build_settings_response() -> SettingsResponse:
     """Build full settings response from store."""
-    retention_days = get_retention_days()
-    reminder_days = get_reminder_days()
-    extension_days = get_extension_days()
-    email_cfg = get_email_config()
+    current = read_settings()
     return SettingsResponse(
-        retention_days=retention_days,
-        reminder_days=reminder_days,
-        extension_days=extension_days,
-        app_base_url=get_app_base_url(),
+        retention_days=current.retention_days,
+        reminder_days=current.reminder_days,
+        extension_days=current.extension_days,
+        app_base_url=current.app_base_url,
         services=ServicesResponse(
             overseerr=ServiceConfigResponse(
-                url=get_seerr_url(),
-                api_key_set=bool(get_seerr_api_key()),
+                url=current.seerr_url,
+                api_key_set=bool(current.seerr_api_key),
             ),
             radarr=ServiceConfigResponse(
-                url=get_radarr_url(),
-                api_key_set=bool(get_radarr_api_key()),
+                url=current.radarr_url,
+                api_key_set=bool(current.radarr_api_key),
             ),
             sonarr=ServiceConfigResponse(
-                url=get_sonarr_url(),
-                api_key_set=bool(get_sonarr_api_key()),
+                url=current.sonarr_url,
+                api_key_set=bool(current.sonarr_api_key),
             ),
         ),
         notifications=NotificationsResponse(
             email=EmailConfigResponse(
-                enabled=email_cfg["enabled"],
-                smtp_host=email_cfg["smtp_host"],
-                smtp_port=email_cfg["smtp_port"],
-                smtp_username=email_cfg["smtp_username"],
-                smtp_password_set=bool(email_cfg.get("smtp_password")),
-                smtp_from_email=email_cfg["smtp_from_email"],
-                smtp_ssl_tls=email_cfg["smtp_ssl_tls"],
-                smtp_starttls=email_cfg["smtp_starttls"],
+                enabled=current.email_enabled,
+                smtp_host=current.smtp_host,
+                smtp_port=current.smtp_port,
+                smtp_username=current.smtp_username,
+                smtp_password_set=bool(current.smtp_password),
+                smtp_from_email=current.smtp_from_email,
+                smtp_ssl_tls=current.smtp_ssl_tls,
+                smtp_starttls=current.smtp_starttls,
             ),
         ),
     )
+
+
+def _changes(body: SettingsUpdate) -> dict:
+    """Flatten the nested payload into setting names."""
+    changes = body.model_dump(
+        include={"retention_days", "reminder_days", "extension_days", "app_base_url"}
+    )
+    if body.services is not None:
+        for name, service in (
+            ("seerr", body.services.overseerr),
+            ("radarr", body.services.radarr),
+            ("sonarr", body.services.sonarr),
+        ):
+            if service is not None:
+                changes[f"{name}_url"] = service.url
+                changes[f"{name}_api_key"] = service.api_key
+    if body.notifications is not None and body.notifications.email is not None:
+        email = body.notifications.email.model_dump()
+        changes["email_enabled"] = email.pop("enabled")
+        changes.update(email)
+    return changes
 
 
 # --- Routes ---
@@ -190,75 +193,18 @@ async def get_settings(_user: AdminUser) -> SettingsResponse:
 
 
 @router.patch("", response_model=SettingsResponse)
-async def update_settings(
+async def update_admin_settings(
     body: SettingsUpdate,
     _user: AdminUser,
 ) -> SettingsResponse:
-    """Update admin settings. Admin only."""
-    if body.retention_days is not None:
-        await asyncio.to_thread(set_retention_days, body.retention_days)
-        logger.info(
-            "Settings updated",
-            extra={"retention_days": body.retention_days},
-        )
-    if body.reminder_days is not None:
-        await asyncio.to_thread(set_reminder_days, body.reminder_days)
-        logger.info(
-            "Settings updated",
-            extra={"reminder_days": body.reminder_days},
-        )
-    if body.extension_days is not None:
-        await asyncio.to_thread(set_extension_days, body.extension_days)
-        logger.info(
-            "Settings updated",
-            extra={"extension_days": body.extension_days},
-        )
-    if (
-        body.retention_days is not None
-        or body.reminder_days is not None
-        or body.extension_days is not None
-    ):
-        invalidate_media_list_cache()
-    if body.app_base_url is not None:
-        await asyncio.to_thread(set_app_base_url, body.app_base_url)
-        logger.info(
-            "Settings updated",
-            extra={"app_base_url": body.app_base_url},
-        )
-
-    if body.services is not None:
-        services = body.services  # Narrow type for closure
-
-        def _apply_services() -> None:
-            seerr = services.overseerr
-            if seerr is not None:
-                set_services_config(
-                    seerr_url=seerr.url,
-                    seerr_api_key=seerr.api_key,
-                )
-            radarr = services.radarr
-            if radarr is not None:
-                set_services_config(
-                    radarr_url=radarr.url,
-                    radarr_api_key=radarr.api_key,
-                )
-            sonarr = services.sonarr
-            if sonarr is not None:
-                set_services_config(
-                    sonarr_url=sonarr.url,
-                    sonarr_api_key=sonarr.api_key,
-                )
-
-        await asyncio.to_thread(_apply_services)
-        logger.info("Services settings updated")
-
-    if body.notifications is not None and body.notifications.email is not None:
-        e = body.notifications.email
-        updates = e.model_dump(exclude_unset=True)
-        if updates:
-            await asyncio.to_thread(set_email_config, **updates)
-            logger.info("Email notification settings updated")
-
+    """Update admin settings, all or nothing. Admin only."""
+    try:
+        await asyncio.to_thread(update_settings, **_changes(body))
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
+    invalidate_media_list_cache()
     return await asyncio.to_thread(_build_settings_response)
 
 

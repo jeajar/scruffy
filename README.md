@@ -25,7 +25,7 @@ Seerr (the request-management app Scruffy talks to; it picked up the same API af
 * Scruffy don't punish the user if stuff takes time to download. The loan period starts when all the requested media is available.
 * A Request is either a Movie or a TV Request for any number of seasons. If a user asks for 97000 seasons of a show, they will have 30 days to watch all of it.
 * Scruffy doesn't care about watch data. You request it, you don't watch it? Too bad, it's gone after 30 days.
-* Scruffy notifies you by email a week before stuff gets deleted.
+* Scruffy notifies you by email a week before stuff gets deleted. With email enabled, nothing is deleted until that week has passed since the reminder was sent.
 * The user can click a link to ask for an extension, at least once.
 * Scruffy runs as a scheduled job (API + APScheduler or cron). A simple web UI lets admins manage settings and schedules.
 

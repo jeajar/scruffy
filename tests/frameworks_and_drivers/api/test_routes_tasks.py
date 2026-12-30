@@ -15,6 +15,7 @@ from scruffy.use_cases.dtos.media_check_result_dto import (
 )
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 from scruffy.use_cases.dtos.request_dto import RequestDTO
+from scruffy.use_cases.run_job_use_case import RunJobUseCase
 
 
 @pytest.fixture
@@ -69,23 +70,26 @@ def mock_container(sample_media_check_result):
     container.seerr_gateway = Mock()
     container.seerr_gateway.status = AsyncMock(return_value=True)
     container.retention_calculator = Mock()
+    container.run_job_use_case = RunJobUseCase(
+        container.check_media_requests_use_case,
+        container.process_media_use_case,
+        container.retention_calculator,
+        Mock(),
+    )
     return container
 
 
 @pytest.fixture
 def app_with_mock_container(mock_container):
-    """Create app with mocked container and patched record_job_run_sync (no real DB)."""
+    """Create app with mocked container and mocked history (no real DB)."""
     with patch(
         "scruffy.frameworks_and_drivers.api.app.Container",
         return_value=mock_container,
     ):
         with patch("scruffy.frameworks_and_drivers.api.app.configure_logging"):
-            with patch(
-                "scruffy.frameworks_and_drivers.api.routes.tasks.record_job_run_sync"
-            ):
-                app = create_app()
-                app.state.container = mock_container
-                yield app
+            app = create_app()
+            app.state.container = mock_container
+            yield app
 
 
 @pytest.fixture
@@ -106,8 +110,8 @@ class TestCheckTask:
     def test_invalid_api_key_returns_401(self, client):
         """Test that invalid API key returns 401."""
         with patch(
-            "scruffy.frameworks_and_drivers.api.auth.get_seerr_api_key",
-            return_value="valid-key",
+            "scruffy.frameworks_and_drivers.api.auth.read_settings",
+            return_value=Mock(seerr_api_key="valid-key"),
         ):
             response = client.post(
                 "/api/tasks/check", headers={"X-Api-Key": "invalid-key"}
@@ -118,8 +122,8 @@ class TestCheckTask:
     def test_valid_api_key_starts_task(self, client, mock_container):
         """Test that valid API key starts background task."""
         with patch(
-            "scruffy.frameworks_and_drivers.api.auth.get_seerr_api_key",
-            return_value="valid-key",
+            "scruffy.frameworks_and_drivers.api.auth.read_settings",
+            return_value=Mock(seerr_api_key="valid-key"),
         ):
             response = client.post(
                 "/api/tasks/check", headers={"X-Api-Key": "valid-key"}
@@ -143,8 +147,8 @@ class TestCheckSyncTask:
     def test_valid_api_key_runs_check_and_returns_results(self, client, mock_container):
         """Test that valid API key runs check and returns results."""
         with patch(
-            "scruffy.frameworks_and_drivers.api.auth.get_seerr_api_key",
-            return_value="valid-key",
+            "scruffy.frameworks_and_drivers.api.auth.read_settings",
+            return_value=Mock(seerr_api_key="valid-key"),
         ):
             response = client.post(
                 "/api/tasks/check/sync", headers={"X-Api-Key": "valid-key"}
@@ -165,8 +169,8 @@ class TestCheckSyncTask:
         )
 
         with patch(
-            "scruffy.frameworks_and_drivers.api.auth.get_seerr_api_key",
-            return_value="valid-key",
+            "scruffy.frameworks_and_drivers.api.auth.read_settings",
+            return_value=Mock(seerr_api_key="valid-key"),
         ):
             response = client.post(
                 "/api/tasks/check/sync", headers={"X-Api-Key": "valid-key"}
@@ -190,8 +194,8 @@ class TestProcessTask:
     def test_valid_api_key_starts_task(self, client, mock_container):
         """Test that valid API key starts background task."""
         with patch(
-            "scruffy.frameworks_and_drivers.api.auth.get_seerr_api_key",
-            return_value="valid-key",
+            "scruffy.frameworks_and_drivers.api.auth.read_settings",
+            return_value=Mock(seerr_api_key="valid-key"),
         ):
             response = client.post(
                 "/api/tasks/process", headers={"X-Api-Key": "valid-key"}
@@ -215,8 +219,8 @@ class TestProcessSyncTask:
     def test_valid_api_key_runs_process(self, client, mock_container):
         """Test that valid API key runs process and returns success."""
         with patch(
-            "scruffy.frameworks_and_drivers.api.auth.get_seerr_api_key",
-            return_value="valid-key",
+            "scruffy.frameworks_and_drivers.api.auth.read_settings",
+            return_value=Mock(seerr_api_key="valid-key"),
         ):
             response = client.post(
                 "/api/tasks/process/sync", headers={"X-Api-Key": "valid-key"}
@@ -236,8 +240,8 @@ class TestProcessSyncTask:
         )
 
         with patch(
-            "scruffy.frameworks_and_drivers.api.auth.get_seerr_api_key",
-            return_value="valid-key",
+            "scruffy.frameworks_and_drivers.api.auth.read_settings",
+            return_value=Mock(seerr_api_key="valid-key"),
         ):
             response = client.post(
                 "/api/tasks/process/sync", headers={"X-Api-Key": "valid-key"}

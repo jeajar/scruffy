@@ -16,10 +16,7 @@ from fastapi.security import APIKeyCookie, APIKeyHeader
 
 from scruffy.frameworks_and_drivers.api.dependencies import ContainerDep
 from scruffy.frameworks_and_drivers.config.settings import settings
-from scruffy.frameworks_and_drivers.database.settings_store import (
-    get_app_base_url,
-    get_seerr_api_key,
-)
+from scruffy.frameworks_and_drivers.database.settings_store import read_settings
 
 logger = logging.getLogger(__name__)
 
@@ -161,7 +158,7 @@ async def create_plex_pin() -> dict:
         pin_code = data["code"]
 
         # Build the auth URL with forwardUrl so Plex redirects back after sign-in (standard OAuth flow)
-        base_url = get_app_base_url().rstrip("/")
+        base_url = read_settings().app_base_url.rstrip("/")
         callback_url = f"{base_url}/auth/callback?pin_id={pin_id}"
         forward_url_encoded = quote(callback_url, safe="")
         auth_url = (
@@ -284,7 +281,7 @@ async def verify_api_key(
     Checks X-Api-Key header (via OpenAPI scheme) against Seerr API key.
     Resolution: DB first, else env (SEERR_API_KEY). Used by task endpoints.
     """
-    _validate_api_key(api_key, get_seerr_api_key())
+    _validate_api_key(api_key, read_settings().seerr_api_key)
     logger.debug("Request authenticated via API key")
     return True
 

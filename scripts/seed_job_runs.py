@@ -6,16 +6,19 @@ from pathlib import Path
 # Ensure project root is on path so scruffy can be imported
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scruffy.frameworks_and_drivers.database.job_run_store import record_job_run_sync
+from scruffy.frameworks_and_drivers.database.database import get_engine
+from scruffy.frameworks_and_drivers.database.job_run_store import JobRunStore
+
+record_job_run = JobRunStore(get_engine()).add
 
 # Check job: items checked and needing attention
-record_job_run_sync(
+record_job_run(
     "check",
     True,
     None,
     {"items_checked": 24, "needing_attention": 5},
 )
-record_job_run_sync(
+record_job_run(
     "check",
     True,
     None,
@@ -23,7 +26,7 @@ record_job_run_sync(
 )
 
 # Process job: reminders sent only (emails actually sent this run)
-record_job_run_sync(
+record_job_run(
     "process",
     True,
     None,
@@ -38,7 +41,7 @@ record_job_run_sync(
 )
 
 # Process job: deletions only
-record_job_run_sync(
+record_job_run(
     "process",
     True,
     None,
@@ -53,7 +56,7 @@ record_job_run_sync(
 )
 
 # Process job: both reminders sent and deletions
-record_job_run_sync(
+record_job_run(
     "process",
     True,
     None,
@@ -75,6 +78,6 @@ record_job_run_sync(
 )
 
 # One failed run (no summary)
-record_job_run_sync("process", False, "Connection refused to Radarr")
+record_job_run("process", False, "Connection refused to Radarr")
 
 print("Seeded sample job runs. Open Admin → Jobs to see the UI.")

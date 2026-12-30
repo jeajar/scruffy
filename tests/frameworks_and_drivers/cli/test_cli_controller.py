@@ -7,6 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from scruffy.frameworks_and_drivers.cli.cli_controller import app
+from scruffy.use_cases.run_job_use_case import RunJobUseCase
 
 
 @pytest.fixture
@@ -23,6 +24,18 @@ def mock_container():
     container.process_media_use_case = Mock()
     container.seerr_gateway = Mock()
     container.retention_calculator = Mock()
+    container.run_job_use_case = Mock()
+
+    async def run(job_type):
+        real = RunJobUseCase(
+            container.check_media_requests_use_case,
+            container.process_media_use_case,
+            container.retention_calculator,
+            Mock(),
+        )
+        return await real.execute(job_type)
+
+    container.run_job_use_case.execute = run
     return container
 
 
@@ -78,12 +91,10 @@ class TestValidateCommand:
 class TestCheckCommand:
     """Tests for the check CLI command."""
 
-    @patch("scruffy.frameworks_and_drivers.cli.cli_controller.record_job_run_sync")
     @patch("scruffy.frameworks_and_drivers.cli.cli_controller.get_container")
     def test_check_command_with_results(
         self,
         mock_get_container,
-        mock_record_job_run,
         runner,
         mock_container,
         mock_settings,
@@ -139,12 +150,10 @@ class TestCheckCommand:
         assert result.exit_code == 0
         assert "Test Movie" in result.stdout or "Media Status" in result.stdout
 
-    @patch("scruffy.frameworks_and_drivers.cli.cli_controller.record_job_run_sync")
     @patch("scruffy.frameworks_and_drivers.cli.cli_controller.get_container")
     def test_check_command_no_results(
         self,
         mock_get_container,
-        mock_record_job_run,
         runner,
         mock_container,
         mock_settings,
@@ -162,12 +171,10 @@ class TestCheckCommand:
         assert result.exit_code == 0
         assert "No media found to process" in result.stdout
 
-    @patch("scruffy.frameworks_and_drivers.cli.cli_controller.record_job_run_sync")
     @patch("scruffy.frameworks_and_drivers.cli.cli_controller.get_container")
     def test_check_command_validation_failure(
         self,
         mock_get_container,
-        mock_record_job_run,
         runner,
         mock_container,
         mock_settings,
@@ -184,12 +191,10 @@ class TestCheckCommand:
 class TestProcessCommand:
     """Tests for the process CLI command."""
 
-    @patch("scruffy.frameworks_and_drivers.cli.cli_controller.record_job_run_sync")
     @patch("scruffy.frameworks_and_drivers.cli.cli_controller.get_container")
     def test_process_command_success(
         self,
         mock_get_container,
-        mock_record_job_run,
         runner,
         mock_container,
         mock_settings,
@@ -197,19 +202,17 @@ class TestProcessCommand:
         """Test process command succeeds."""
         mock_get_container.return_value = mock_container
         mock_container.seerr_gateway.status = AsyncMock(return_value=True)
-        mock_container.process_media_use_case.execute = AsyncMock()
+        mock_container.process_media_use_case.execute = AsyncMock(return_value={})
 
         result = runner.invoke(app, ["process"])
 
         assert result.exit_code == 0
         mock_container.process_media_use_case.execute.assert_called_once()
 
-    @patch("scruffy.frameworks_and_drivers.cli.cli_controller.record_job_run_sync")
     @patch("scruffy.frameworks_and_drivers.cli.cli_controller.get_container")
     def test_process_command_validation_failure(
         self,
         mock_get_container,
-        mock_record_job_run,
         runner,
         mock_container,
         mock_settings,

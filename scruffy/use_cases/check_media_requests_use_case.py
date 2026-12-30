@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from datetime import datetime
 
 from scruffy.domain.services.retention_calculator import RetentionCalculator
 from scruffy.domain.value_objects.media_status import MediaStatus
@@ -14,6 +15,9 @@ from scruffy.use_cases.interfaces.extension_repository_interface import (
 )
 from scruffy.use_cases.interfaces.media_repository_interface import (
     MediaRepositoryInterface,
+)
+from scruffy.use_cases.interfaces.notification_service_interface import (
+    NotificationServiceInterface,
 )
 from scruffy.use_cases.interfaces.reminder_repository_interface import (
     ReminderRepositoryInterface,
@@ -35,27 +39,35 @@ class CheckMediaRequestsUseCase:
         media_repository: MediaRepositoryInterface,
         extension_repository: ExtensionRepositoryInterface | None = None,
         reminder_repository: ReminderRepositoryInterface | None = None,
+        notification_service: NotificationServiceInterface | None = None,
     ):
         """Initialize with required repositories."""
         self.request_repository = request_repository
         self.media_repository = media_repository
         self.extension_repository = extension_repository
         self.reminder_repository = reminder_repository
+        self.notification_service = notification_service
         logger.debug("Initialized CheckMediaRequestsUseCase")
 
     async def execute_with_retention(
-        self, retention_calculator: RetentionCalculator
+        self,
+        retention_calculator: RetentionCalculator,
+        failures: list[dict] | None = None,
     ) -> list[MediaCheckResultDTO]:
-        """Check all media requests and return DTOs with retention information."""
+        """Check all media requests and return DTOs with retention information.
+
+        Requests whose media lookup fails are left out of the result and, if a
+        failures list is given, appended to it.
+        """
         logger.info("Checking media requests with retention info")
         request_dtos = await self.request_repository.get_requests()
 
-        # Get extended request IDs and extension_days for retention calculation
-        extended_ids: set[int] = set()
+        # Extensions, and extension_days for the retention calculation
+        extended: dict[int, datetime] = {}
         extension_days = 0
         if self.extension_repository is not None:
-            extended_ids, extension_days = await asyncio.gather(
-                asyncio.to_thread(self.extension_repository.get_extended_request_ids),
+            extended, extension_days = await asyncio.gather(
+                asyncio.to_thread(self.extension_repository.get_extension_dates),
                 asyncio.to_thread(self.extension_repository.get_extension_days),
             )
 
@@ -82,8 +94,8 @@ class CheckMediaRequestsUseCase:
         ]
         gathered = await asyncio.gather(*coros, return_exceptions=True)
 
-        result = []
-        for req, outcome in zip(to_check, gathered, strict=False):
+        available = []
+        for req, outcome in zip(to_check, gathered, strict=True):
             if isinstance(outcome, BaseException):
                 logger.error(
                     "Failed to process media for retention",
@@ -92,60 +104,67 @@ class CheckMediaRequestsUseCase:
                         "error": str(outcome),
                     },
                 )
-                continue
-            media_dto = outcome
-            media = map_media_dto_to_entity(media_dto)
-            if media.is_available():
-                is_extended = req.request_id in extended_ids
-                ext_days = extension_days if is_extended else 0
-                retention_result = retention_calculator.evaluate(
-                    media, extension_days=ext_days
-                )
-                request_dto = next(
-                    dto for dto in request_dtos if dto.request_id == req.request_id
-                )
-                result.append(
-                    (
-                        req.request_id,
-                        request_dto,
-                        media_dto,
-                        retention_result,
-                        is_extended,
+                if failures is not None:
+                    failures.append(
+                        {
+                            "request_id": req.request_id,
+                            "email": req.user_email,
+                            "title": f"request {req.request_id}",
+                            "action": "lookup",
+                            "error": str(outcome),
+                        }
                     )
-                )
-                logger.debug(
-                    "Evaluated retention for media",
-                    extra={
-                        "request_id": req.request_id,
-                        "title": media.title,
-                        "days_left": retention_result.days_left,
-                        "remind": retention_result.remind,
-                        "delete": retention_result.delete,
-                        "extended": is_extended,
-                    },
-                )
+                continue
+            media = map_media_dto_to_entity(outcome)
+            if media.is_available():
+                available.append((req, outcome, media))
 
-        # Batch lookup which requests have reminders sent
-        ids_with_reminders: set[int] = set()
-        if self.reminder_repository is not None and result:
-            request_ids = [r[0] for r in result]
-            ids_with_reminders = await asyncio.to_thread(
-                self.reminder_repository.get_request_ids_with_reminders, request_ids
+        sent_at: dict[int, datetime] = {}
+        if self.reminder_repository is not None and available:
+            sent_at = await asyncio.to_thread(
+                self.reminder_repository.get_reminder_dates,
+                [req.request_id for req, _, _ in available],
             )
 
-        # Build final MediaCheckResultDTO list with reminder_sent
+        # Deletion waits for a reminder only if one can be sent and recorded
+        notices_enabled = (
+            self.reminder_repository is not None
+            and self.notification_service is not None
+            and await asyncio.to_thread(self.notification_service.is_enabled)
+        )
+        dtos_by_id = {dto.request_id: dto for dto in request_dtos}
+
         final_result = []
-        for request_id, request_dto, media_dto, retention_result, is_extended in result:
-            retention_dto = RetentionResultDTO(
-                remind=retention_result.remind,
-                delete=retention_result.delete,
-                days_left=retention_result.days_left,
-                extended=is_extended,
-                reminder_sent=request_id in ids_with_reminders,
+        for req, media_dto, media in available:
+            is_extended = req.request_id in extended
+            retention = retention_calculator.evaluate(
+                media,
+                extension_days=extension_days if is_extended else 0,
+                extended_at=extended.get(req.request_id),
+                notice_required=notices_enabled and bool(req.user_email),
+                notice_sent_at=sent_at.get(req.request_id),
+            )
+            logger.debug(
+                "Evaluated retention for media",
+                extra={
+                    "request_id": req.request_id,
+                    "title": media.title,
+                    "days_left": retention.days_left,
+                    "verdict": retention.verdict.value,
+                    "extended": is_extended,
+                },
             )
             final_result.append(
                 MediaCheckResultDTO(
-                    request=request_dto, media=media_dto, retention=retention_dto
+                    request=dtos_by_id[req.request_id],
+                    media=media_dto,
+                    retention=RetentionResultDTO(
+                        remind=retention.remind,
+                        delete=retention.delete,
+                        days_left=retention.days_left,
+                        extended=is_extended,
+                        reminder_sent=retention.notified,
+                    ),
                 )
             )
 

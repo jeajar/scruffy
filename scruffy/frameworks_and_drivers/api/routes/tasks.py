@@ -1,6 +1,5 @@
 """Background task routes for cron job replacement."""
 
-import asyncio
 import logging
 from dataclasses import asdict
 
@@ -9,58 +8,17 @@ from fastapi import APIRouter, BackgroundTasks
 from scruffy.frameworks_and_drivers.api.auth import ApiKeyAuth
 from scruffy.frameworks_and_drivers.api.dependencies import ContainerDep
 from scruffy.frameworks_and_drivers.api.routes.media import media_info_to_dict
-from scruffy.frameworks_and_drivers.database.job_run_store import record_job_run_sync
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["tasks"])
 
 
-async def _run_check_task(container):
-    """Background task to run check use case."""
-    success = False
-    error_message: str | None = None
-    summary = None
-    try:
-        results = await container.check_media_requests_use_case.execute_with_retention(
-            container.retention_calculator
-        )
-        summary = {
-            "items_checked": len(results),
-            "needing_attention": sum(
-                1 for r in results if r.retention.remind or r.retention.delete
-            ),
-        }
-        logger.info(
-            "Check task completed",
-            extra={"results_count": len(results)},
-        )
-        success = True
-    except Exception as e:
-        error_message = str(e)
-        logger.error("Check task failed", extra={"error": str(e)})
-    finally:
-        await asyncio.to_thread(
-            record_job_run_sync, "check", success, error_message, summary
-        )
-
-
-async def _run_process_task(container):
-    """Background task to run process use case."""
-    success = False
-    error_message: str | None = None
-    summary = None
-    try:
-        summary = await container.process_media_use_case.execute()
-        logger.info("Process task completed")
-        success = True
-    except Exception as e:
-        error_message = str(e)
-        logger.error("Process task failed", extra={"error": str(e)})
-    finally:
-        await asyncio.to_thread(
-            record_job_run_sync, "process", success, error_message, summary
-        )
+async def _run_task(container, job_type: str):
+    """Background task to run a job."""
+    outcome = await container.run_job_use_case.execute(job_type)
+    if outcome.success:
+        logger.info("%s task completed", job_type.capitalize())
 
 
 @router.post("/check")
@@ -79,7 +37,7 @@ async def trigger_check(
     """
     logger.info("Check task triggered via API")
 
-    background_tasks.add_task(_run_check_task, container)
+    background_tasks.add_task(_run_task, container, "check")
 
     return {
         "status": "started",
@@ -104,62 +62,25 @@ async def trigger_check_sync(
     """
     logger.info("Sync check task triggered via API")
 
-    success = False
-    error_message: str | None = None
-    try:
-        results = await container.check_media_requests_use_case.execute_with_retention(
-            container.retention_calculator
-        )
-        success = True
+    outcome = await container.run_job_use_case.execute("check")
+    if not outcome.success:
+        return {"status": "failed", "task": "check", "error": outcome.error_message}
 
-        # Sort by days_left ascending
-        results_sorted = sorted(results, key=lambda r: r.retention.days_left)
-
-        # Convert to JSON-serializable format
-        media_list = []
-        for result in results_sorted:
-            media_list.append(
-                {
-                    "request": result.request.json(),
-                    "media": media_info_to_dict(result.media),
-                    "retention": asdict(result.retention),
-                }
-            )
-
-        logger.info(
-            "Sync check task completed",
-            extra={"results_count": len(media_list)},
-        )
-
-        return {
-            "status": "completed",
-            "task": "check",
-            "results": media_list,
-            "count": len(media_list),
+    # Sort by days_left ascending
+    media_list = [
+        {
+            "request": result.request.json(),
+            "media": media_info_to_dict(result.media),
+            "retention": asdict(result.retention),
         }
-
-    except Exception as e:
-        error_message = str(e)
-        logger.error("Sync check task failed", extra={"error": str(e)})
-        await asyncio.to_thread(
-            record_job_run_sync, "check", False, error_message, None
-        )
-        return {
-            "status": "failed",
-            "task": "check",
-            "error": str(e),
-        }
-    finally:
-        if success:
-            check_summary = {
-                "items_checked": len(results),
-                "needing_attention": sum(
-                    1 for r in results if r.retention.remind or r.retention.delete
-                ),
-            }
-            await asyncio.to_thread(
-                record_job_run_sync, "check", True, None, check_summary
-            )
+        for result in sorted(outcome.results, key=lambda r: r.retention.days_left)
+    ]
+    return {
+        "status": "completed",
+        "task": "check",
+        "results": media_list,
+        "count": len(media_list),
+    }
 
 
 @router.post("/process")
@@ -180,7 +101,7 @@ async def trigger_process(
     """
     logger.info("Process task triggered via API")
 
-    background_tasks.add_task(_run_process_task, container)
+    background_tasks.add_task(_run_task, container, "process")
 
     return {
         "status": "started",
@@ -204,32 +125,11 @@ async def trigger_process_sync(
     """
     logger.info("Sync process task triggered via API")
 
-    success = False
-    error_message: str | None = None
-    summary = None
-    try:
-        summary = await container.process_media_use_case.execute()
-        success = True
-
-        logger.info("Sync process task completed")
-
-        return {
-            "status": "completed",
-            "task": "process",
-            "message": "Process task completed successfully",
-        }
-
-    except Exception as e:
-        error_message = str(e)
-        logger.error("Sync process task failed", extra={"error": str(e)})
-        await asyncio.to_thread(
-            record_job_run_sync, "process", False, error_message, None
-        )
-        return {
-            "status": "failed",
-            "task": "process",
-            "error": str(e),
-        }
-    finally:
-        if success:
-            await asyncio.to_thread(record_job_run_sync, "process", True, None, summary)
+    outcome = await container.run_job_use_case.execute("process")
+    if not outcome.success:
+        return {"status": "failed", "task": "process", "error": outcome.error_message}
+    return {
+        "status": "completed",
+        "task": "process",
+        "message": "Process task completed successfully",
+    }
