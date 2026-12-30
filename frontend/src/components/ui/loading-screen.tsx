@@ -1,44 +1,22 @@
+const SPARKLES = [
+  "w-4 h-4 text-yellow-400",
+  "w-3 h-3 text-blue-400",
+  "w-5 h-5 text-green-400",
+  "w-4 h-4 text-purple-400",
+];
+
 export function LoadingScreen() {
   return (
     <div className="scruffy-loading">
       <div className="loading-container">
         {/* Sparkles */}
-        <div className="sparkle">
-          <svg
-            className="w-4 h-4 text-yellow-400"
-            fill="currentColor"
-            viewBox="0 0 20 20"
-          >
-            <path d="M10 2l1.5 5.5L17 9l-5.5 1.5L10 16l-1.5-5.5L3 9l5.5-1.5L10 2z" />
-          </svg>
-        </div>
-        <div className="sparkle">
-          <svg
-            className="w-3 h-3 text-blue-400"
-            fill="currentColor"
-            viewBox="0 0 20 20"
-          >
-            <path d="M10 2l1.5 5.5L17 9l-5.5 1.5L10 16l-1.5-5.5L3 9l5.5-1.5L10 2z" />
-          </svg>
-        </div>
-        <div className="sparkle">
-          <svg
-            className="w-5 h-5 text-green-400"
-            fill="currentColor"
-            viewBox="0 0 20 20"
-          >
-            <path d="M10 2l1.5 5.5L17 9l-5.5 1.5L10 16l-1.5-5.5L3 9l5.5-1.5L10 2z" />
-          </svg>
-        </div>
-        <div className="sparkle">
-          <svg
-            className="w-4 h-4 text-purple-400"
-            fill="currentColor"
-            viewBox="0 0 20 20"
-          >
-            <path d="M10 2l1.5 5.5L17 9l-5.5 1.5L10 16l-1.5-5.5L3 9l5.5-1.5L10 2z" />
-          </svg>
-        </div>
+        {SPARKLES.map((className) => (
+          <div key={className} className="sparkle">
+            <svg className={className} fill="currentColor" viewBox="0 0 20 20">
+              <path d="M10 2l1.5 5.5L17 9l-5.5 1.5L10 16l-1.5-5.5L3 9l5.5-1.5L10 2z" />
+            </svg>
+          </div>
+        ))}
 
         {/* Mop Icon */}
         <div className="mop">

@@ -1,15 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getAuthStatus, logout as logoutApi, type User } from "@/lib/api";
+import { getAuthStatus, logout } from "@/lib/api";
 
 export function useAuth() {
   const queryClient = useQueryClient();
 
-  const {
-    data,
-    isLoading,
-    error,
-    refetch: checkAuth,
-  } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["auth"],
     queryFn: getAuthStatus,
     staleTime: 1000 * 60 * 5, // 5 minutes
@@ -17,7 +12,7 @@ export function useAuth() {
   });
 
   const logoutMutation = useMutation({
-    mutationFn: logoutApi,
+    mutationFn: logout,
     onSuccess: () => {
       queryClient.setQueryData(["auth"], { authenticated: false });
       queryClient.invalidateQueries({ queryKey: ["media"] });
@@ -25,12 +20,10 @@ export function useAuth() {
   });
 
   return {
-    user: data?.user as User | undefined,
+    user: data?.user,
     isAuthenticated: data?.authenticated ?? false,
     isAdmin: data?.isAdmin ?? false,
     isLoading,
-    error,
-    checkAuth,
     logout: logoutMutation.mutate,
     isLoggingOut: logoutMutation.isPending,
   };

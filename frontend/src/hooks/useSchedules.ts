@@ -5,71 +5,36 @@ import {
   updateSchedule,
   deleteSchedule,
   runScheduleNow,
-  type ScheduleCreate,
   type ScheduleUpdate,
 } from "@/lib/api";
 
 const QUERY_KEY = ["admin", "schedules"];
 
-export function useSchedules(enabled: boolean) {
+export function useSchedules() {
   const queryClient = useQueryClient();
+  const onSuccess = () => {
+    queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+  };
 
-  const query = useQuery({
-    queryKey: QUERY_KEY,
-    queryFn: getSchedules,
-    enabled,
-    staleTime: 1000 * 60, // 1 minute
-  });
-
-  const createMutation = useMutation({
-    mutationFn: (body: ScheduleCreate) => createSchedule(body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-    },
-  });
-
+  const query = useQuery({ queryKey: QUERY_KEY, queryFn: getSchedules });
+  const createMutation = useMutation({ mutationFn: createSchedule, onSuccess });
   const updateMutation = useMutation({
     mutationFn: ({ id, body }: { id: number; body: ScheduleUpdate }) =>
       updateSchedule(id, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-    },
+    onSuccess,
   });
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: number) => deleteSchedule(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-    },
-  });
-
-  const runNowMutation = useMutation({
-    mutationFn: (id: number) => runScheduleNow(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-    },
-  });
+  const deleteMutation = useMutation({ mutationFn: deleteSchedule, onSuccess });
+  const runNowMutation = useMutation({ mutationFn: runScheduleNow, onSuccess });
 
   return {
     schedules: query.data ?? [],
     isLoading: query.isLoading,
-    error: query.error
-      ? query.error instanceof Error
-        ? query.error.message
-        : "Failed to load schedules"
-      : null,
-    refetch: query.refetch,
+    error: query.error,
     createSchedule: createMutation.mutateAsync,
     isCreating: createMutation.isPending,
-    updateSchedule: (id: number, body: ScheduleUpdate) =>
-      updateMutation.mutateAsync({ id, body }),
-    isUpdating: updateMutation.isPending,
+    updateSchedule: updateMutation.mutateAsync,
     deleteSchedule: deleteMutation.mutateAsync,
-    isDeleting: deleteMutation.isPending,
     runScheduleNow: runNowMutation.mutateAsync,
-    runningId:
-      runNowMutation.isPending && runNowMutation.variables !== undefined
-        ? runNowMutation.variables
-        : null,
+    runningId: runNowMutation.isPending ? runNowMutation.variables : null,
   };
 }

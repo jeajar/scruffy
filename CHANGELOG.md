@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-30
+
+### Fixed
+- Failed saves on the Notifications settings page now show an error.
+- Validation errors on the settings pages now show the reason.
+- Cancelling a Plex sign-in is no longer overridden by a late response.
+- The extension dialog can no longer be dismissed while its request is running.
+
+### Changed
+- Refactored the admin frontend: one API client and one admin guard, shared components instead of copies, and lint warnings now fail CI.
+
 ## [0.7.1] - 2026-12-30
 
 ### Fixed

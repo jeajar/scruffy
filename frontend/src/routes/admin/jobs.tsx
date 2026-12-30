@@ -1,11 +1,9 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, ListChecks, RefreshCw } from "lucide-react";
 import { Layout } from "@/components/layout";
-import { useAuth } from "@/hooks/useAuth";
 import { useJobRuns } from "@/hooks/useJobRuns";
 import { usePageSize } from "@/hooks/usePageSize";
-import { LoadingScreen } from "@/components/ui/loading-screen";
 import {
   Card,
   CardContent,
@@ -24,7 +22,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
-import type { JobRun, JobRunSummary } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import type { JobRunSummary, JobRunSummaryReminder } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/jobs")({
   component: JobsPage,
@@ -38,145 +37,104 @@ function formatDate(isoString: string): string {
   });
 }
 
-function jobTypeLabel(jobType: string): string {
-  return jobType === "check" ? "Check" : "Process";
+function hasDetails(summary: JobRunSummary): boolean {
+  return Boolean(
+    summary.reminders_sent?.length ||
+    summary.needs_attention?.length ||
+    summary.reminders?.length ||
+    summary.deletions?.length ||
+    summary.failures?.length ||
+    summary.items_checked !== undefined
+  );
+}
+
+const reminderText = (r: JobRunSummaryReminder) =>
+  `${r.title} → ${r.email} (${r.days_left} days left)`;
+
+function SummaryList({
+  label,
+  items = [],
+  labelClassName = "text-gray-400",
+}: {
+  label: string;
+  items?: string[];
+  labelClassName?: string;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div>
+      <span className={cn("font-medium", labelClassName)}>{label}: </span>
+      <ul className="list-disc list-inside mt-1 space-y-0.5">
+        {items.map((item, i) => (
+          <li key={i}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function JobRunSummaryContent({ summary }: { summary: JobRunSummary }) {
-  const remindersSent = Array.isArray(summary.reminders_sent)
-    ? summary.reminders_sent
-    : [];
-  const needsAttention = Array.isArray(summary.needs_attention)
-    ? summary.needs_attention
-    : [];
-  const legacyReminders = Array.isArray(summary.reminders)
-    ? summary.reminders
-    : [];
-  const deletions = Array.isArray(summary.deletions) ? summary.deletions : [];
-  const hasRemindersSent = remindersSent.length > 0;
-  const hasNeedsAttention = needsAttention.length > 0;
-  const hasLegacyReminders =
-    !hasRemindersSent && !hasNeedsAttention && legacyReminders.length > 0;
-  const hasDeletions = deletions.length > 0;
-  const failures = Array.isArray(summary.failures) ? summary.failures : [];
-  const hasFailures = failures.length > 0;
-  const hasCheck = summary.items_checked !== undefined;
-
-  if (
-    !hasRemindersSent &&
-    !hasNeedsAttention &&
-    !hasLegacyReminders &&
-    !hasDeletions &&
-    !hasFailures &&
-    !hasCheck
-  ) {
-    return <span className="text-gray-500 text-sm">No details</span>;
-  }
+  // `reminders` is only set on runs recorded before sent/attention were split
+  const isLegacy =
+    !summary.reminders_sent?.length && !summary.needs_attention?.length;
 
   return (
     <div className="text-sm text-gray-300 space-y-3">
-      {hasCheck && (
+      {summary.items_checked !== undefined && (
         <div>
           <span className="font-medium text-gray-400">Items checked: </span>
           {summary.items_checked}
-          {summary.needing_attention !== undefined &&
-            summary.needing_attention > 0 && (
-              <span className="ml-2 text-gray-400">
-                ({summary.needing_attention} needing attention)
-              </span>
-            )}
+          {!!summary.needing_attention && (
+            <span className="ml-2 text-gray-400">
+              ({summary.needing_attention} needing attention)
+            </span>
+          )}
         </div>
       )}
-      {hasRemindersSent && (
-        <div>
-          <span className="font-medium text-gray-400">Reminders Sent: </span>
-          <ul className="list-disc list-inside mt-1 space-y-0.5">
-            {remindersSent.map((r, i) => (
-              <li key={i}>
-                {r.title} → {r.email} ({r.days_left} days left)
-              </li>
-            ))}
-          </ul>
-        </div>
+      <SummaryList
+        label="Reminders Sent"
+        items={summary.reminders_sent?.map(reminderText)}
+      />
+      <SummaryList
+        label="Needs Attention"
+        items={summary.needs_attention?.map(reminderText)}
+      />
+      {isLegacy && (
+        <SummaryList
+          label="Reminders sent"
+          items={summary.reminders?.map(reminderText)}
+        />
       )}
-      {hasNeedsAttention && (
-        <div>
-          <span className="font-medium text-gray-400">Needs Attention: </span>
-          <ul className="list-disc list-inside mt-1 space-y-0.5">
-            {needsAttention.map((r, i) => (
-              <li key={i}>
-                {r.title} → {r.email} ({r.days_left} days left)
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {hasLegacyReminders && (
-        <div>
-          <span className="font-medium text-gray-400">Reminders sent: </span>
-          <ul className="list-disc list-inside mt-1 space-y-0.5">
-            {legacyReminders.map((r, i) => (
-              <li key={i}>
-                {r.title} → {r.email} ({r.days_left} days left)
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {hasFailures && (
-        <div>
-          <span className="font-medium text-red-400">Failed: </span>
-          <ul className="list-disc list-inside mt-1 space-y-0.5">
-            {failures.map((f, i) => (
-              <li key={i}>
-                {f.title} ({f.action}): {f.error}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {hasDeletions && (
-        <div>
-          <span className="font-medium text-gray-400">Deleted: </span>
-          <ul className="list-disc list-inside mt-1 space-y-0.5">
-            {deletions.map((d, i) => (
-              <li key={i}>
-                {d.title} (was requested by {d.email})
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <SummaryList
+        label="Failed"
+        labelClassName="text-red-400"
+        items={summary.failures?.map(
+          (f) => `${f.title} (${f.action}): ${f.error}`
+        )}
+      />
+      <SummaryList
+        label="Deleted"
+        items={summary.deletions?.map(
+          (d) => `${d.title} (was requested by ${d.email})`
+        )}
+      />
     </div>
   );
 }
 
 function JobsPage() {
-  const navigate = useNavigate();
-  const { isAuthenticated, isAdmin, isLoading: authLoading } = useAuth();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePageSize();
   const { jobRuns, total, isLoading, error, refetch } = useJobRuns(
-    !!isAdmin,
     page,
     pageSize
   );
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
-  useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      navigate({ to: "/login", search: {} });
-      return;
-    }
-    if (!authLoading && isAuthenticated && !isAdmin) {
-      navigate({ to: "/", search: { extend: undefined } });
-      return;
-    }
-  }, [authLoading, isAuthenticated, isAdmin, navigate]);
-
-  useEffect(() => {
+  const goToPage = (nextPage: number) => {
+    setPage(nextPage);
     setExpandedId(null);
-  }, [page, pageSize]);
+  };
 
   useEffect(() => {
     const totalPages =
@@ -185,13 +143,6 @@ function JobsPage() {
       setPage(totalPages);
     }
   }, [page, pageSize, total]);
-
-  if (authLoading || (!isAdmin && isAuthenticated)) {
-    return <LoadingScreen />;
-  }
-  if (!isAuthenticated) {
-    return null;
-  }
 
   return (
     <Layout>
@@ -230,7 +181,7 @@ function JobsPage() {
             <CardContent>
               {error && (
                 <div className="rounded-lg bg-red-900/20 border border-red-800 text-red-200 px-4 py-3 text-sm mb-4">
-                  {error}
+                  {error.message}
                 </div>
               )}
 
@@ -265,17 +216,11 @@ function JobsPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {jobRuns.map((run: JobRun) => (
+                        {jobRuns.map((run) => (
                           <Fragment key={run.id}>
                             <TableRow className="border-gray-700 hover:bg-gray-800/50">
                               <TableCell className="w-10 py-2 sticky left-0 z-10 bg-scruffy-darker">
-                                {run.summary != null &&
-                                (run.summary.reminders_sent?.length ||
-                                  run.summary.needs_attention?.length ||
-                                  run.summary.reminders?.length ||
-                                  run.summary.deletions?.length ||
-                                  run.summary.failures?.length ||
-                                  run.summary.items_checked !== undefined) ? (
+                                {run.summary && hasDetails(run.summary) ? (
                                   <Button
                                     variant="ghost"
                                     size="icon"
@@ -302,7 +247,7 @@ function JobsPage() {
                                 )}
                               </TableCell>
                               <TableCell className="text-white font-medium">
-                                {jobTypeLabel(run.job_type)}
+                                {run.job_type === "check" ? "Check" : "Process"}
                               </TableCell>
                               <TableCell className="text-gray-300">
                                 {formatDate(run.finished_at)}
@@ -326,10 +271,7 @@ function JobsPage() {
                               </TableCell>
                             </TableRow>
                             {expandedId === run.id && run.summary && (
-                              <TableRow
-                                key={`${run.id}-detail`}
-                                className="border-gray-700 bg-gray-800/30"
-                              >
+                              <TableRow className="border-gray-700 bg-gray-800/30">
                                 <TableCell
                                   colSpan={5}
                                   className="py-3 pl-12 pr-4 align-top"
@@ -347,10 +289,10 @@ function JobsPage() {
                     page={page}
                     pageSize={pageSize}
                     total={total}
-                    onPageChange={setPage}
+                    onPageChange={goToPage}
                     onPageSizeChange={(nextPageSize) => {
                       setPageSize(nextPageSize);
-                      setPage(1);
+                      goToPage(1);
                     }}
                   />
                 </>

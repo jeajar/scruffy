@@ -47,12 +47,6 @@
   align-items: center;
   justify-content: center;
   z-index: 100;
-  transition: opacity 0.3s ease-out;
-}
-
-.scruffy-loading.fade-out {
-  opacity: 0;
-  pointer-events: none;
 }
 
 .scruffy-loading .loading-container {

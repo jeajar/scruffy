@@ -2,50 +2,19 @@ import {
   createFileRoute,
   Link,
   Outlet,
-  useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { useEffect } from "react";
-import { Settings, Server, Mail, Clock, CalendarClock } from "lucide-react";
+import { Settings } from "lucide-react";
 import { Layout } from "@/components/layout";
-import { useAuth } from "@/hooks/useAuth";
-import { LoadingScreen } from "@/components/ui/loading-screen";
+import { settingsNav } from "@/components/layout/settingsNav";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/settings")({
   component: SettingsLayoutPage,
 });
 
-const navItems = [
-  { to: "/admin/settings/schedules", label: "Schedules", icon: CalendarClock },
-  { to: "/admin/settings/services", label: "Services", icon: Server },
-  { to: "/admin/settings/notifications", label: "Notifications", icon: Mail },
-  { to: "/admin/settings/retention", label: "Retention", icon: Clock },
-] as const;
-
 function SettingsLayoutPage() {
-  const navigate = useNavigate();
-  const { isAuthenticated, isAdmin, isLoading: authLoading } = useAuth();
-  const routerState = useRouterState();
-  const pathname = routerState.location.pathname;
-
-  useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      navigate({ to: "/login", search: {} });
-      return;
-    }
-    if (!authLoading && isAuthenticated && !isAdmin) {
-      navigate({ to: "/", search: { extend: undefined } });
-      return;
-    }
-  }, [authLoading, isAuthenticated, isAdmin, navigate]);
-
-  if (authLoading || (!isAdmin && isAuthenticated)) {
-    return <LoadingScreen />;
-  }
-  if (!isAuthenticated) {
-    return null;
-  }
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   return (
     <Layout>
@@ -64,7 +33,7 @@ function SettingsLayoutPage() {
 
         <div className="mt-8 flex flex-col sm:flex-row gap-8">
           <nav className="flex flex-row gap-1 overflow-x-auto pb-2 sm:flex-col sm:overflow-visible sm:pb-0 min-w-0 sm:min-w-[200px]">
-            {navItems.map(({ to, label, icon: Icon }) => (
+            {settingsNav.map(({ to, label, icon: Icon }) => (
               <Link
                 key={to}
                 to={to}

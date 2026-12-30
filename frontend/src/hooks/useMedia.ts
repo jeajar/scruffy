@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { getMediaList } from "@/lib/api";
 
-export function useMedia() {
-  const { data, isLoading, error, refetch, isFetched } = useQuery({
+export function useMedia(enabled: boolean) {
+  const { data, isLoading, isFetched, refetch } = useQuery({
     queryKey: ["media"],
     queryFn: getMediaList,
-    staleTime: 1000 * 60, // 1 minute
+    enabled,
     refetchInterval: 1000 * 60 * 5, // Auto-refresh every 5 minutes
   });
 
@@ -16,7 +16,6 @@ export function useMedia() {
     extensionDays: data?.extension_days ?? 7,
     isLoading,
     isFetched,
-    error,
     refetch,
   };
 }

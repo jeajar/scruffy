@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,12 @@ function LoginCompletePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [showFallbackLink, setShowFallbackLink] = useState(false);
-  const isPopup = typeof window !== "undefined" && !!window.opener;
+  const isPopup = !!window.opener;
+
+  const goHome = useCallback(
+    () => navigate({ to: "/", search: { extend: undefined }, replace: true }),
+    [navigate]
+  );
 
   useEffect(() => {
     if (isPopup) {
@@ -24,35 +29,20 @@ function LoginCompletePage() {
     }
 
     let cancelled = false;
-
-    const goHome = () => {
-      if (cancelled) return;
-      navigate({ to: "/", search: { extend: undefined }, replace: true });
-    };
-
-    const run = async () => {
-      try {
-        await queryClient.refetchQueries({ queryKey: ["auth"] });
-      } finally {
-        if (!cancelled) goHome();
-      }
-    };
-
-    run();
-
-    const timeout = window.setTimeout(() => {
-      if (!cancelled) setShowFallbackLink(true);
-    }, REDIRECT_DELAY_MS);
+    // Refetch failures don't reject, so home always gets to decide what to show
+    queryClient.refetchQueries({ queryKey: ["auth"] }).then(() => {
+      if (!cancelled) goHome();
+    });
+    const timeout = setTimeout(
+      () => setShowFallbackLink(true),
+      REDIRECT_DELAY_MS
+    );
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timeout);
+      clearTimeout(timeout);
     };
-  }, [navigate, queryClient, isPopup]);
-
-  const handleContinue = () => {
-    navigate({ to: "/", search: { extend: undefined }, replace: true });
-  };
+  }, [goHome, queryClient, isPopup]);
 
   return (
     <div className="min-h-full flex flex-col">
@@ -74,11 +64,11 @@ function LoginCompletePage() {
           <p className="mt-4 text-gray-300">
             {isPopup ? "You can close this window." : "Redirecting..."}
           </p>
-          {showFallbackLink && !isPopup ? (
-            <Button variant="plex" onClick={handleContinue}>
+          {showFallbackLink && (
+            <Button variant="plex" onClick={goHome}>
               Continue to app
             </Button>
-          ) : null}
+          )}
         </div>
       </div>
       <Footer />
