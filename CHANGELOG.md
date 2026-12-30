@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.8.1] - 2026-12-30
 
 ### Security
+- **Action required:** the server no longer starts unless `API_SECRET_KEY` is set to a private value. It used to fall back to a default published in this repository, which let anyone forge a login on instances that had not set it. Generate one with `openssl rand -hex 32`. If you were using the default, everyone will have to sign in again.
 - Upgraded all frontend dependencies, fixing 26 known vulnerabilities (3 critical, 11 high).
 - The Docker image builds the frontend with Node 24, replacing Node 20, which no longer gets security fixes.
 

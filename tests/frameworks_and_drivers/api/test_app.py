@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from scruffy.frameworks_and_drivers.api.app import FRONTEND_DIST, create_app
+from scruffy.frameworks_and_drivers.config.settings import settings
 
 
 @pytest.fixture
@@ -53,6 +54,14 @@ def app_with_mock_container(mock_container):
 def client(app_with_mock_container):
     """Create test client."""
     return TestClient(app_with_mock_container)
+
+
+@pytest.mark.parametrize("key", ["", "  ", "change-me-in-production"])
+def test_refuses_to_start_without_a_private_key(monkeypatch, key):
+    """A missing or publicly known key would let anyone forge a session."""
+    monkeypatch.setattr(settings, "api_secret_key", key)
+    with pytest.raises(RuntimeError, match="API_SECRET_KEY"):
+        create_app()
 
 
 class TestAppFactory:
