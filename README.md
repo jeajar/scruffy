@@ -1,7 +1,7 @@
 
 
 <p align="center">
-  <img src="https://s3.ca-central-1.wasabisys.com/public-jmax/scruffy.png">
+  <img src="scruffy/templates/icon.png" width="128" alt="Scruffy">
 </p>
 
 # Scruffy, the Janitor

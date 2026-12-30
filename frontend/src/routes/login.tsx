@@ -189,8 +189,8 @@ function LoginPage() {
       <div className="flex flex-1 flex-col justify-center py-12 sm:px-6 lg:px-8">
         <div className="sm:mx-auto sm:w-full sm:max-w-md">
           <img
-            className="mx-auto h-24 w-auto"
-            src="/static/scruffy.png"
+            className="mx-auto h-16 w-auto"
+            src="/static/icon.svg"
             alt="Scruffy"
           />
           <h2 className="mt-6 text-center text-3xl font-bold tracking-tight text-white">

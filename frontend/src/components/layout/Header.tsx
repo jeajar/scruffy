@@ -57,11 +57,7 @@ export function Header() {
             className="flex shrink-0 items-center"
             onClick={closeMobileMenu}
           >
-            <img
-              className="h-10 w-10"
-              src="/static/scruffy.png"
-              alt="Scruffy"
-            />
+            <img className="h-10 w-10" src="/static/icon.svg" alt="Scruffy" />
             <div className="ml-3 hidden sm:block">
               <span className="text-xl font-bold text-white">Scruffy</span>
               <span className="ml-2 text-sm text-gray-400">the Janitor</span>
