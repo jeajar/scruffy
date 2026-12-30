@@ -12,7 +12,7 @@ class ReminderModel(SQLModel, table=True):
 
     # Not "remindermodel": earlier versions recorded reminders there even when
     # email was disabled, so those rows cannot be trusted to permit deletion.
-    __tablename__ = "sentreminder"  # type: ignore[assignment]  # ty: ignore[invalid-assignment]
+    __tablename__ = "sentreminder"  # type: ignore[assignment]
 
     request_id: int = Field(primary_key=True)
     user_id: int
