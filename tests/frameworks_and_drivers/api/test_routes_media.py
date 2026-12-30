@@ -1,5 +1,7 @@
 """Tests for media routes."""
 
+import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -10,13 +12,23 @@ from scruffy.domain.value_objects.media_status import MediaStatus
 from scruffy.domain.value_objects.request_status import RequestStatus
 from scruffy.frameworks_and_drivers.api.app import create_app
 from scruffy.frameworks_and_drivers.api.auth import PlexUser, get_current_user
+from scruffy.frameworks_and_drivers.api.routes import media as media_routes
 from scruffy.frameworks_and_drivers.api.routes.media import invalidate_media_list_cache
 from scruffy.use_cases.dtos.media_check_result_dto import (
     MediaCheckResultDTO,
+    ProcessingRequestDTO,
+    RequestListDTO,
     RetentionResultDTO,
 )
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 from scruffy.use_cases.dtos.request_dto import RequestDTO
+
+
+@pytest.fixture(autouse=True)
+def _clean_cache():
+    invalidate_media_list_cache()
+    yield
+    invalidate_media_list_cache()
 
 
 @pytest.fixture
@@ -59,8 +71,8 @@ def mock_container(sample_media_check_result):
     """Create mock container for testing."""
     container = Mock()
     container.check_media_requests_use_case = Mock()
-    container.check_media_requests_use_case.execute_with_retention = AsyncMock(
-        return_value=[sample_media_check_result]
+    container.check_media_requests_use_case.list_requests = AsyncMock(
+        return_value=RequestListDTO(tracked=[sample_media_check_result], processing=[])
     )
     container.process_media_use_case = Mock()
     container.seerr_gateway = Mock()
@@ -168,8 +180,8 @@ class TestGetMediaList:
                 )
             )
 
-        mock_container.check_media_requests_use_case.execute_with_retention = AsyncMock(
-            return_value=results
+        mock_container.check_media_requests_use_case.list_requests = AsyncMock(
+            return_value=RequestListDTO(tracked=results, processing=[])
         )
 
         async def override_get_current_user():
@@ -200,8 +212,8 @@ class TestGetMediaList:
                 remind=True, delete=False, days_left=5, reminder_sent=True
             ),
         )
-        mock_container.check_media_requests_use_case.execute_with_retention = AsyncMock(
-            return_value=[result_with_reminder]
+        mock_container.check_media_requests_use_case.list_requests = AsyncMock(
+            return_value=RequestListDTO(tracked=[result_with_reminder], processing=[])
         )
 
         async def override_get_current_user():
@@ -219,3 +231,106 @@ class TestGetMediaList:
         assert data["media"][0]["retention"]["reminder_sent"] is True
 
         client.app.dependency_overrides.clear()
+
+    def test_processing_failures_and_ownership(
+        self, client, mock_container, mock_authenticated_user, sample_media_check_result
+    ):
+        """Processing requests have no retention, and no email leaves the server."""
+        tracked = sample_media_check_result
+        waiting = ProcessingRequestDTO(
+            request=replace(
+                tracked.request,
+                request_id=2,
+                requester_plex_id=999,
+                requester_name="someone",
+            ),
+            media=replace(tracked.media, episodes_available=5, episodes_total=8),
+        )
+        mock_container.check_media_requests_use_case.list_requests = AsyncMock(
+            return_value=RequestListDTO([tracked], [waiting], [{"request_id": 3}])
+        )
+        client.app.dependency_overrides[get_current_user] = lambda: (
+            mock_authenticated_user
+        )
+
+        response = client.get("/api/media")
+
+        client.app.dependency_overrides.clear()
+        data = response.json()
+        first, second = data["media"]
+        assert first["mine"] is True  # matched by email, no Plex ID known
+        assert second["mine"] is False
+        assert second["retention"] is None
+        assert second["request"]["requester"] == "someone"
+        assert second["media"]["episodes_available"] == 5
+        assert data["failed_lookups"] == 1
+        assert "test@example.com" not in response.text
+
+
+class TestMediaListCache:
+    """The last list is served at once and refreshed in the background."""
+
+    @staticmethod
+    def _container(*results):
+        container = Mock()
+        container.check_media_requests_use_case.list_requests = AsyncMock(
+            side_effect=results
+        )
+        return container
+
+    @pytest.mark.asyncio
+    async def test_stale_list_served_while_refreshing(
+        self, monkeypatch, sample_media_check_result
+    ):
+        monkeypatch.setattr(media_routes, "_FRESH_SECONDS", 0)
+        container = self._container(
+            RequestListDTO([sample_media_check_result], []), RequestListDTO([], [])
+        )
+
+        first, refreshing = await media_routes._get_snapshot(container)
+        assert (len(first.items), refreshing) == (1, False)
+
+        stale, refreshing = await media_routes._get_snapshot(container)
+        assert stale is first
+        assert refreshing is True
+
+        assert media_routes._refresh is not None
+        await media_routes._refresh
+        assert media_routes._snapshot is not None
+        assert media_routes._snapshot.items == []
+
+    @pytest.mark.asyncio
+    async def test_overtaken_refresh_is_not_kept(self, sample_media_check_result):
+        release = asyncio.Event()
+
+        async def slow(_):
+            await release.wait()
+            return RequestListDTO([sample_media_check_result], [])
+
+        container = Mock()
+        container.check_media_requests_use_case.list_requests = slow
+        waiting = asyncio.create_task(media_routes._get_snapshot(container))
+        await asyncio.sleep(0)
+
+        invalidate_media_list_cache()  # e.g. an extension
+        release.set()
+        await waiting
+
+        assert media_routes._snapshot is None
+
+    @pytest.mark.asyncio
+    async def test_failed_refresh_drops_the_old_list(
+        self, monkeypatch, sample_media_check_result
+    ):
+        monkeypatch.setattr(media_routes, "_FRESH_SECONDS", 0)
+        container = self._container(
+            RequestListDTO([sample_media_check_result], []), RuntimeError("down")
+        )
+        await media_routes._get_snapshot(container)
+        await media_routes._get_snapshot(container)
+        assert media_routes._refresh is not None
+        with pytest.raises(RuntimeError):
+            await media_routes._refresh
+
+        assert media_routes._snapshot is None
+        assert media_routes._refresh is None

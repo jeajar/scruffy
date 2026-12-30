@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-30
+
+### Added
+- Approved requests that are not fully available yet are now listed as "Processing", with episode progress for shows.
+- Search, filters (type, leaving soon, extended, processing, my requests), sorting and pages on the request list. They are kept in the URL.
+- Requester names, and disk space used in total and by requests leaving soon.
+- A warning when some requests could not be checked, instead of silently leaving them out.
+
+### Changed
+- The request list uses expandable cards that fit on phones, replacing the table. Season numbers are badges.
+- The page appears at once with placeholders, replacing the full-screen loading animation.
+- The last known list is served immediately and refreshed in the background, and images are smaller and loaded as needed.
+- Requests that are not approved in Seerr are ignored everywhere. They no longer trigger reminders or deletion, so media whose only request is pending, declined or failed is no longer cleaned up.
+
+### Fixed
+- Seerr's "completed", "failed", "blocklisted" and "deleted" statuses are now recognised.
+- Requesters' email addresses are no longer sent to every signed-in user.
+
 ## [0.7.2] - 2026-12-30
 
 ### Fixed

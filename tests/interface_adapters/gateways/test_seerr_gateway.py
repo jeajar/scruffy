@@ -6,7 +6,12 @@ import httpx
 import pytest
 import respx
 
+from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.frameworks_and_drivers.http.http_client import HttpClient
+from scruffy.interface_adapters.gateways.poster import (
+    extract_backdrop_url,
+    extract_poster_url,
+)
 from scruffy.interface_adapters.gateways.seerr_gateway import SeerrGateway
 from scruffy.interface_adapters.interfaces.http_client_interface import (
     HttpRequestError,
@@ -286,3 +291,31 @@ async def test_user_imported_by_plex_id_api_error(gateway, base_url):
 
         with pytest.raises(HttpRequestError):
             await gateway.user_imported_by_plex_id(1)
+
+
+@pytest.mark.asyncio
+async def test_get_media_details(gateway, base_url):
+    """Titles and small images come from Seerr when nothing else has them."""
+    with respx.mock(base_url=base_url) as respx_mock:
+        respx_mock.get("/api/v1/tv/42").mock(
+            return_value=httpx.Response(200, json={"name": "Show", "posterPath": "/p"})
+        )
+        media = await gateway.get_media_details(42, MediaType.TV, [1])
+
+    assert media.title == "Show"
+    assert media.poster == "https://image.tmdb.org/t/p/w342/p"
+    assert media.backdrop == ""
+    assert media.available is False
+
+
+def test_tmdb_originals_are_downsized():
+    """Radarr/Sonarr link originals, which are too heavy for a list."""
+    images = [
+        {
+            "coverType": "poster",
+            "remoteUrl": "https://image.tmdb.org/t/p/original/a.jpg",
+        },
+        {"coverType": "fanart", "remoteUrl": "https://other.test/original/b.jpg"},
+    ]
+    assert extract_poster_url(images) == "https://image.tmdb.org/t/p/w342/a.jpg"
+    assert extract_backdrop_url(images) == "https://other.test/original/b.jpg"

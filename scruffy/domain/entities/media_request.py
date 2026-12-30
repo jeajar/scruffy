@@ -17,5 +17,10 @@ class MediaRequest:
     request_status: RequestStatus
     updated_at: datetime
     media_status: MediaStatus
-    external_service_id: int
+    external_service_id: int | None
     seasons: list[int]
+
+    @property
+    def is_approved(self) -> bool:
+        """Whether the request got past approval. Scruffy ignores it otherwise."""
+        return self.request_status in (RequestStatus.APPROVED, RequestStatus.COMPLETED)

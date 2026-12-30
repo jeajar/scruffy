@@ -6,7 +6,10 @@ from datetime import datetime
 from typing import Any, cast
 
 from scruffy.domain.value_objects.media_type import MediaType
-from scruffy.interface_adapters.gateways.poster import extract_poster_url
+from scruffy.interface_adapters.gateways.poster import (
+    extract_backdrop_url,
+    extract_poster_url,
+)
 from scruffy.interface_adapters.interfaces.http_client_interface import (
     HttpRequestError,
     IHttpClient,
@@ -83,9 +86,6 @@ class SonarrGateway(MediaRepositoryInterface):
                 raise MediaNotFoundError(str(e)) from e
             raise
 
-        available = True
-        latest_date = None
-        total_size = 0
         poster = self._get_series_poster(series.get("images", []))
         title = series.get("title", "")
 
@@ -96,36 +96,19 @@ class SonarrGateway(MediaRepositoryInterface):
             ]
         )
 
-        for season_num, episodes in zip(seasons, episode_lists, strict=False):
-            # Check if all episodes in season have files
-            if not all(ep.get("hasFile", False) for ep in episodes):
-                available = False
-                logger.debug(
-                    "Season not fully available",
-                    extra={
-                        "series_id": external_service_id,
-                        "season": season_num,
-                        "title": title,
-                    },
-                )
-                break
-
-            # Find latest episode file date
-            season_dates = [
-                datetime.fromisoformat(
-                    ep["episodeFile"]["dateAdded"].replace("Z", "+00:00")
-                )
-                for ep in episodes
-                if ep.get("episodeFile", {}).get("dateAdded")
-            ]
-            if season_dates:
-                season_latest = max(season_dates)
-                latest_date = (
-                    max(latest_date, season_latest) if latest_date else season_latest
-                )
-            total_size += sum(
-                ep.get("episodeFile", {}).get("size", 0) for ep in episodes
-            )
+        episodes = [ep for season in episode_lists for ep in season]
+        with_file = [ep for ep in episodes if ep.get("hasFile", False)]
+        available = len(with_file) == len(episodes)
+        files = [ep.get("episodeFile", {}) for ep in with_file]
+        total_size = sum(f.get("size", 0) for f in files)
+        latest_date = max(
+            (
+                datetime.fromisoformat(f["dateAdded"])
+                for f in files
+                if f.get("dateAdded")
+            ),
+            default=None,
+        )
 
         logger.info(
             "Retrieved series info",
@@ -146,6 +129,9 @@ class SonarrGateway(MediaRepositoryInterface):
             seasons=seasons,
             size_on_disk=total_size,
             title=title,
+            backdrop=extract_backdrop_url(series.get("images", [])) or "",
+            episodes_available=len(with_file),
+            episodes_total=len(episodes),
         )
 
     async def delete_media(

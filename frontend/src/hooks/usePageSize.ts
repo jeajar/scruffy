@@ -1,21 +1,22 @@
 import { useState } from "react";
 
-const STORAGE_KEY = "scruffy_page_size";
-
 /** null means "all". */
-export type PageSize = 25 | 50 | null;
+export type PageSize = 25 | 50 | 100 | null;
 
-function readPageSize(): PageSize {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (stored === "all") return null;
-  return stored === "50" ? 50 : 25;
-}
+const toKey = (size: PageSize) => String(size ?? "all");
 
-export function usePageSize() {
-  const [pageSize, setPageSize] = useState(readPageSize);
+export function usePageSize(
+  storageKey = "scruffy_page_size",
+  allowed: PageSize[] = [25, 50, null]
+) {
+  const [pageSize, setPageSize] = useState<PageSize>(() => {
+    const stored = localStorage.getItem(storageKey);
+    const index = allowed.findIndex((size) => toKey(size) === stored);
+    return index === -1 ? 25 : allowed[index];
+  });
 
   const savePageSize = (value: PageSize) => {
-    localStorage.setItem(STORAGE_KEY, String(value ?? "all"));
+    localStorage.setItem(storageKey, toKey(value));
     setPageSize(value);
   };
 

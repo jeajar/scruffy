@@ -1,6 +1,6 @@
 """DTOs for media check results."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 from scruffy.use_cases.dtos.request_dto import RequestDTO
@@ -24,3 +24,20 @@ class MediaCheckResultDTO:
     request: RequestDTO
     media: MediaInfoDTO
     retention: RetentionResultDTO
+
+
+@dataclass(frozen=True)
+class ProcessingRequestDTO:
+    """An approved request whose media is not fully available yet."""
+
+    request: RequestDTO
+    media: MediaInfoDTO
+
+
+@dataclass(frozen=True)
+class RequestListDTO:
+    """Every request Scruffy cares about, split by whether retention applies."""
+
+    tracked: list[MediaCheckResultDTO]
+    processing: list[ProcessingRequestDTO]
+    failures: list[dict] = field(default_factory=list)

@@ -7,13 +7,10 @@ type PaginationProps = {
   total: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: PageSize) => void;
+  pageSizes?: PageSize[];
 };
 
-const PAGE_SIZE_OPTIONS: Array<{ value: PageSize; label: string }> = [
-  { value: 25, label: "25" },
-  { value: 50, label: "50" },
-  { value: null, label: "All" },
-];
+const DEFAULT_PAGE_SIZES: PageSize[] = [25, 50, null];
 
 export function Pagination({
   page,
@@ -21,6 +18,7 @@ export function Pagination({
   total,
   onPageChange,
   onPageSizeChange,
+  pageSizes = DEFAULT_PAGE_SIZES,
 }: PaginationProps) {
   const effectivePageSize = pageSize ?? Math.max(total, 1);
   const totalPages =
@@ -36,28 +34,28 @@ export function Pagination({
     <div className="mt-4 flex flex-col gap-3 border-t border-gray-700 pt-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-center gap-2">
         <span className="text-sm text-gray-400">Show</span>
-        {PAGE_SIZE_OPTIONS.map((option) => {
-          const isActive = option.value === pageSize;
+        {pageSizes.map((option) => {
+          const isActive = option === pageSize;
           return (
             <Button
-              key={option.label}
+              key={option ?? "all"}
               type="button"
               variant="outline"
               size="sm"
               className={
                 isActive
-                  ? "border-scruffy-teal text-scruffy-teal hover:bg-gray-700"
+                  ? "border-scruffy-teal bg-scruffy-teal text-white hover:bg-scruffy-teal"
                   : "border-gray-600 text-gray-300 hover:bg-gray-700 hover:text-white"
               }
-              onClick={() => onPageSizeChange(option.value)}
+              onClick={() => onPageSizeChange(option)}
             >
-              {option.label}
+              {option ?? "All"}
             </Button>
           );
         })}
       </div>
 
-      <div className="flex items-center gap-3 sm:justify-end">
+      <div className="flex flex-wrap items-center gap-3 sm:justify-end">
         <span className="text-sm text-gray-400">
           Showing {start}-{end} of {total}
         </span>
@@ -71,7 +69,7 @@ export function Pagination({
         >
           Prev
         </Button>
-        <span className="text-sm text-gray-400">
+        <span className="hidden text-sm text-gray-400 sm:inline">
           Page {boundedPage} of {totalPages}
         </span>
         <Button

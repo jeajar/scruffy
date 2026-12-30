@@ -2,6 +2,12 @@
 
 import logging
 
+from scruffy.domain.value_objects.media_type import MediaType
+from scruffy.interface_adapters.gateways.poster import (
+    BACKDROP_SIZE,
+    POSTER_SIZE,
+    TMDB_IMAGES,
+)
 from scruffy.interface_adapters.interfaces.http_client_interface import (
     HttpRequestError,
     IHttpClient,
@@ -9,6 +15,7 @@ from scruffy.interface_adapters.interfaces.http_client_interface import (
 from scruffy.interface_adapters.interfaces.settings_provider_interface import (
     ISettingsProvider,
 )
+from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 from scruffy.use_cases.dtos.request_dto import RequestDTO
 from scruffy.use_cases.interfaces.request_repository_interface import (
     RequestRepositoryInterface,
@@ -127,6 +134,27 @@ class SeerrGateway(RequestRepositoryInterface):
                 extra={"request_id": request_id, "error": str(e)},
             )
             return None
+
+    async def get_media_details(
+        self, tmdb_id: int, media_type: MediaType, seasons: list[int]
+    ) -> MediaInfoDTO:
+        """Describe media that is not in Radarr/Sonarr yet, from Seerr."""
+        base_url, headers = self._get_config()
+        kind = "movie" if media_type is MediaType.MOVIE else "tv"
+        data = await self.http_client.get(
+            f"{base_url}/api/v1/{kind}/{tmdb_id}", headers=headers
+        )
+        poster, backdrop = data.get("posterPath"), data.get("backdropPath")
+        return MediaInfoDTO(
+            available_since=None,
+            available=False,
+            id=tmdb_id,
+            poster=f"{TMDB_IMAGES}/{POSTER_SIZE}{poster}" if poster else "",
+            seasons=seasons,
+            size_on_disk=0,
+            title=data.get("title") or data.get("name") or "",
+            backdrop=f"{TMDB_IMAGES}/{BACKDROP_SIZE}{backdrop}" if backdrop else "",
+        )
 
     async def delete_request(self, request_id: int) -> None:
         """Delete a request by its ID."""

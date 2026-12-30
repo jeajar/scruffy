@@ -378,3 +378,27 @@ def test_gateway_initialization(base_url, api_key):
 
     assert gateway._settings_provider is provider
     assert gateway.http_client is http_client
+
+
+@pytest.mark.asyncio
+async def test_get_media_counts_episodes_across_partial_seasons(
+    gateway, base_url, mock_series_response, mock_episodes_response
+):
+    """A missing episode in one season does not hide the others' progress."""
+    missing = [{"seasonNumber": 1, "episodeNumber": 1, "hasFile": False}]
+    with respx.mock(base_url=base_url) as respx_mock:
+        respx_mock.get("/api/v3/series/1").mock(
+            return_value=httpx.Response(200, json=mock_series_response)
+        )
+        respx_mock.get("/api/v3/episode").mock(
+            side_effect=[
+                httpx.Response(200, json=missing),
+                httpx.Response(200, json=mock_episodes_response),
+            ]
+        )
+
+        result = await gateway.get_media(1, MediaType.TV, [1, 2])
+
+    assert result.available is False
+    assert result.available_since is None
+    assert (result.episodes_available, result.episodes_total) == (2, 3)

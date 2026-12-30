@@ -33,7 +33,8 @@ npm run lint                        # eslint
 npm run format                      # prettier --write
 npm run format:check                # prettier --check
 npm run typecheck                   # tsc -b --noEmit
-bash scripts/lint.sh                # eslint, prettier --check, tsc --noEmit (mirrors the backend's lint.sh)
+npm test                            # node --test (needs Node 24+)
+bash scripts/lint.sh                # eslint, prettier --check, tsc --noEmit, tests (mirrors the backend's lint.sh)
 ```
 
 CI's `frontend-lint` job (also in `.github/workflows/lint.yml`) runs
