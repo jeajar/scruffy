@@ -1,40 +1,37 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  getSchedules,
   createSchedule,
-  updateSchedule,
   deleteSchedule,
-  runScheduleNow,
-  type ScheduleUpdate,
+  getSchedules,
+  updateSchedule,
+  type JobType,
+  type Schedule,
 } from "@/lib/api";
 
 const QUERY_KEY = ["admin", "schedules"];
 
 export function useSchedules() {
-  const queryClient = useQueryClient();
-  const onSuccess = () => {
-    queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-  };
+  const { data, error } = useQuery({
+    queryKey: QUERY_KEY,
+    queryFn: getSchedules,
+  });
+  return { schedules: data, error };
+}
 
-  const query = useQuery({ queryKey: QUERY_KEY, queryFn: getSchedules });
-  const createMutation = useMutation({ mutationFn: createSchedule, onSuccess });
-  const updateMutation = useMutation({
-    mutationFn: ({ id, body }: { id: number; body: ScheduleUpdate }) =>
-      updateSchedule(id, body),
+/** Create, change or remove the one schedule a job can have. */
+export function useEditSchedule(jobType: JobType, schedule?: Schedule) {
+  const queryClient = useQueryClient();
+  const onSuccess = () =>
+    queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+
+  const save = useMutation({
+    mutationFn: (body: { cron_expression: string; enabled: boolean }) =>
+      schedule
+        ? updateSchedule(schedule.id, body)
+        : createSchedule({ job_type: jobType, ...body }),
     onSuccess,
   });
-  const deleteMutation = useMutation({ mutationFn: deleteSchedule, onSuccess });
-  const runNowMutation = useMutation({ mutationFn: runScheduleNow, onSuccess });
+  const remove = useMutation({ mutationFn: deleteSchedule, onSuccess });
 
-  return {
-    schedules: query.data ?? [],
-    isLoading: query.isLoading,
-    error: query.error,
-    createSchedule: createMutation.mutateAsync,
-    isCreating: createMutation.isPending,
-    updateSchedule: updateMutation.mutateAsync,
-    deleteSchedule: deleteMutation.mutateAsync,
-    runScheduleNow: runNowMutation.mutateAsync,
-    runningId: runNowMutation.isPending ? runNowMutation.variables : null,
-  };
+  return { save, remove };
 }

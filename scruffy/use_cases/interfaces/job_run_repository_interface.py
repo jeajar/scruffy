@@ -21,7 +21,10 @@ class JobRunRepositoryInterface(ABC):
 
     @abstractmethod
     def list_runs(
-        self, offset: int = 0, limit: int | None = 25
+        self, offset: int = 0, limit: int | None = 25, job_type: str | None = None
     ) -> tuple[list[JobRunDTO], int]:
-        """Return runs newest first, plus the total count. limit=None means all."""
+        """Return runs newest first, plus the total count.
+
+        limit=None means all runs, job_type=None means both jobs.
+        """
         pass

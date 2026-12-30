@@ -3,9 +3,11 @@
 import asyncio
 import logging
 from datetime import UTC, datetime
+from typing import Annotated
 
+from apscheduler.triggers.cron import CronTrigger
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 from sqlmodel import Session, select
 
 from scruffy.frameworks_and_drivers.api.auth import AdminUser
@@ -26,13 +28,23 @@ router = APIRouter(prefix="/api/admin/schedules", tags=["admin", "schedules"])
 # --- Schemas ---
 
 
+def _validate_cron(expression: str) -> str:
+    """Reject what the scheduler could not run; it would only log a warning."""
+    try:
+        CronTrigger.from_crontab(expression)
+    except ValueError as e:
+        raise ValueError(f"Invalid cron expression: {e}") from e
+    return expression.strip()
+
+
+CronExpression = Annotated[str, Field(min_length=9), AfterValidator(_validate_cron)]
+
+
 class ScheduleCreate(BaseModel):
     """Payload to create a schedule."""
 
     job_type: str = Field(..., pattern="^(check|process)$")
-    cron_expression: str = Field(
-        ..., min_length=9, description="5-field cron: minute hour day month dow"
-    )
+    cron_expression: CronExpression
     enabled: bool = True
 
 
@@ -40,7 +52,7 @@ class ScheduleUpdate(BaseModel):
     """Payload to update a schedule."""
 
     job_type: str | None = Field(None, pattern="^(check|process)$")
-    cron_expression: str | None = Field(None, min_length=9)
+    cron_expression: CronExpression | None = None
     enabled: bool | None = None
 
 
@@ -98,7 +110,7 @@ def _create_schedule_sync(body: ScheduleCreate) -> ScheduleJobModel:
     engine = get_engine()
     model = ScheduleJobModel(
         job_type=body.job_type,
-        cron_expression=body.cron_expression.strip(),
+        cron_expression=body.cron_expression,
         enabled=body.enabled,
     )
     with Session(engine) as session:
@@ -134,7 +146,7 @@ def _update_schedule_sync(schedule_id: int, body: ScheduleUpdate) -> ScheduleJob
         if body.job_type is not None:
             model.job_type = body.job_type
         if body.cron_expression is not None:
-            model.cron_expression = body.cron_expression.strip()
+            model.cron_expression = body.cron_expression
         if body.enabled is not None:
             model.enabled = body.enabled
         model.updated_at = datetime.now(UTC)

@@ -1,6 +1,7 @@
 """SQLModel-backed store for job run history."""
 
 import json
+from datetime import UTC
 
 from sqlalchemy import Engine, desc, func
 from sqlmodel import Session, select
@@ -45,22 +46,27 @@ class JobRunStore(JobRunRepositoryInterface):
             session.commit()
 
     def list_runs(
-        self, offset: int = 0, limit: int | None = 25
+        self, offset: int = 0, limit: int | None = 25, job_type: str | None = None
     ) -> tuple[list[JobRunDTO], int]:
         with Session(self.engine) as session:
-            total = session.exec(select(func.count()).select_from(JobRunModel)).one()
+            count = select(func.count()).select_from(JobRunModel)
             query = (
                 select(JobRunModel)
                 .order_by(desc(JobRunModel.finished_at))  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
                 .offset(offset)
             )
+            if job_type is not None:
+                count = count.where(JobRunModel.job_type == job_type)
+                query = query.where(JobRunModel.job_type == job_type)
+            total = session.exec(count).one()
             if limit is not None:
                 query = query.limit(limit)
             runs = [
                 JobRunDTO(
                     id=row.id,
                     job_type=row.job_type,
-                    finished_at=row.finished_at,
+                    # SQLite drops the timezone; without it browsers assume local time
+                    finished_at=row.finished_at.replace(tzinfo=UTC),
                     success=row.success,
                     error_message=row.error_message,
                     summary=_parse_summary(row.summary),

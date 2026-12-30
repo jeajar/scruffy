@@ -4,6 +4,7 @@ import asyncio
 import logging
 from dataclasses import asdict
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
@@ -42,13 +43,14 @@ async def list_job_runs(
     container: ContainerDep,
     page: int = Query(default=1, ge=1),
     page_size: int | None = Query(default=25, ge=0),
+    job_type: Literal["check", "process"] | None = None,
 ) -> PaginatedJobRunResponse:
     """List job runs, newest first. Admin only."""
     normalized_page_size: int | None = None if page_size == 0 else page_size
     offset = 0 if normalized_page_size is None else (page - 1) * normalized_page_size
 
     runs, total = await asyncio.to_thread(
-        container.run_job_use_case.list_runs, offset, normalized_page_size
+        container.run_job_use_case.list_runs, offset, normalized_page_size, job_type
     )
     return PaginatedJobRunResponse(
         items=[JobRunResponse(**asdict(run)) for run in runs],

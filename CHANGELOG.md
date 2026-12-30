@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-30
+
+### Added
+- Schedule presets (hourly, every 6 hours, daily, weekly), with "Custom" for a cron expression.
+- Requests, Jobs and Settings links in the top bar for admins.
+- "Run now" shows when the job is running and then its result. Running the clean-up asks for confirmation first.
+- `GET /api/admin/jobs` accepts `job_type` to list the runs of one job.
+
+### Changed
+- Schedules moved to the Jobs page: one card per job with its schedule and last result, and the run history below. Old Schedules links redirect there.
+- The jobs are now called "Check (dry run)" and "Clean up". The API still uses `check` and `process`.
+- Settings has tabs, or a dropdown on phones, and opens on Services. Fields stack on narrow screens.
+- Admin pages show placeholders while loading, and a message when settings cannot be loaded instead of loading forever.
+
+### Fixed
+- Cron expressions that the scheduler cannot run are rejected. They used to be saved and never run.
+- Job run times are shown in the browser's time zone instead of being off by its UTC offset.
+
 ## [0.8.1] - 2026-12-30
 
 ### Security

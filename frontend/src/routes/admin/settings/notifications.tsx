@@ -2,14 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Field } from "@/components/ui/field";
+import { SettingsCard } from "@/components/SettingsCard";
+import { Checkbox, Field } from "@/components/ui/field";
 import { useAdminSettings } from "@/hooks/useAdminSettings";
 import type { EmailConfig } from "@/lib/api";
 
@@ -18,27 +12,14 @@ export const Route = createFileRoute("/admin/settings/notifications")({
 });
 
 function NotificationsPage() {
-  const { settings } = useAdminSettings();
-
   return (
-    <Card className="bg-scruffy-dark border-gray-700 w-full">
-      <CardHeader>
-        <CardTitle className="text-white flex items-center gap-2">
-          <Mail className="h-5 w-5" />
-          Notifications
-        </CardTitle>
-        <CardDescription>
-          Configure email notifications for reminders and deletion notices.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {settings ? (
-          <EmailForm saved={settings.notifications.email} />
-        ) : (
-          <div className="plex-spinner" />
-        )}
-      </CardContent>
-    </Card>
+    <SettingsCard
+      title="Notifications"
+      icon={Mail}
+      description="Email sent for reminders and deletion notices."
+    >
+      {(settings) => <EmailForm saved={settings.notifications.email} />}
+    </SettingsCard>
   );
 }
 
@@ -68,7 +49,12 @@ function EmailForm({ saved }: { saved: EmailConfig }) {
           },
         },
       },
-      { onSuccess: () => setDraft({}) }
+      {
+        onSuccess: () => {
+          setDraft({});
+          setSmtpPassword("");
+        },
+      }
     );
 
   return (
@@ -107,7 +93,7 @@ function EmailForm({ saved }: { saved: EmailConfig }) {
         value={smtpPassword}
         onChange={(e) => setSmtpPassword(e.target.value)}
         placeholder={
-          email.smtp_password_set ? "••••••••" : "Leave blank to keep"
+          email.smtp_password_set ? "Leave blank to keep" : undefined
         }
         autoComplete="new-password"
       />
@@ -117,7 +103,7 @@ function EmailForm({ saved }: { saved: EmailConfig }) {
         value={email.smtp_from_email}
         onChange={(e) => edit({ smtp_from_email: e.target.value })}
       />
-      <div className="flex gap-4">
+      <div className="flex flex-wrap gap-4">
         <Checkbox
           label="SSL/TLS"
           checked={email.smtp_ssl_tls}
@@ -132,35 +118,9 @@ function EmailForm({ saved }: { saved: EmailConfig }) {
       {updateError && (
         <p className="text-sm text-red-400">{updateError.message}</p>
       )}
-      <Button
-        onClick={handleSave}
-        disabled={isUpdating}
-        className="bg-scruffy-teal hover:bg-scruffy-teal/90"
-      >
-        {isUpdating ? "Saving..." : "Save Email"}
+      <Button onClick={handleSave} disabled={isUpdating}>
+        {isUpdating ? "Saving..." : "Save"}
       </Button>
     </>
-  );
-}
-
-function Checkbox({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <label className="flex items-center gap-2 text-sm text-gray-300">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="rounded border-gray-600 bg-scruffy-darker"
-      />
-      {label}
-    </label>
   );
 }

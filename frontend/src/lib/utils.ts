@@ -18,6 +18,13 @@ export function formatDate(dateString: string | null): string {
   });
 }
 
+export function formatDateTime(dateString: string): string {
+  return new Date(dateString).toLocaleString("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
 export function dateInDays(days: number): string {
   const date = new Date();
   date.setDate(date.getDate() + days);

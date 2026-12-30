@@ -117,7 +117,7 @@ The frontend runs at **http://localhost:5173** and proxies `/api`, `/auth`, and 
 
 **Admin & scheduled jobs**
 
-When the API is running, scheduled jobs (check/process) are stored in the same SQLite DB and run in the background via APScheduler. Admin access is determined by **Seerr**: any user with admin permission in Seerr can open **Admin** in the header and manage **Scheduled Jobs** (add/edit/delete cron-style schedules and run jobs on demand). The **Jobs** page shows run history with an expandable summary of what was sent (reminders) or deleted per run. No env var is required.
+When the API is running, scheduled jobs (check/process) are stored in the same SQLite DB and run in the background via APScheduler. Admin access is determined by **Seerr**: any user with admin permission in Seerr sees **Jobs** and **Settings** in the header. The **Jobs** page sets when each job runs (a preset or a cron expression, in the server's time zone), runs it on demand, and shows the run history with what was sent or deleted per run. The interface calls the `check` job "Check (dry run)" and the `process` job "Clean up". No env var is required.
 
 If you upgraded from a version before job run summaries and use an existing SQLite DB, add the column so new runs can store summaries: `sqlite3 scruffy.db "ALTER TABLE jobrunmodel ADD COLUMN summary TEXT;"`
 
