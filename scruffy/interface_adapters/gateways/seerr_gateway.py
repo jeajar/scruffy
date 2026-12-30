@@ -141,19 +141,6 @@ class SeerrGateway(RequestRepositoryInterface):
                 raise
         logger.debug("Request deleted successfully", extra={"request_id": request_id})
 
-    async def delete_media(self, media_id: int) -> None:
-        """Delete media by its ID."""
-        base_url, headers = self._get_config()
-        logger.info("Deleting media from Seerr", extra={"media_id": media_id})
-        try:
-            await self.http_client.delete(
-                f"{base_url}/api/v1/media/{media_id}", headers=headers
-            )
-        except HttpRequestError as e:
-            if e.status_code != 404:
-                raise
-        logger.debug("Media deleted successfully", extra={"media_id": media_id})
-
     async def get_request_count(self) -> int:
         """Get total number of requests."""
         base_url, headers = self._get_config()

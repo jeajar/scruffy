@@ -50,7 +50,6 @@ class DeleteMediaUseCase:
                 user_email=request.user_email,
                 media_type=request.media_type,
                 external_service_id=request.external_service_id,
-                media_id=request.media_id,
                 seasons=request.seasons,
                 title=media.title,
                 poster=media.poster,
@@ -104,7 +103,6 @@ class DeleteMediaUseCase:
             pending.external_service_id, pending.media_type, pending.seasons
         )
         await self.request_repository.delete_request(pending.request_id)
-        await self.request_repository.delete_media(pending.media_id)
         await self.discard(pending.request_id)
 
         logger.info("Media deletion completed", extra=log)

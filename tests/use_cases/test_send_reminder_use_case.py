@@ -29,7 +29,6 @@ def sample_request():
         request_id=1,
         request_status=RequestStatus.APPROVED,
         updated_at=datetime.now(UTC),
-        media_id=99,
         media_status=MediaStatus.AVAILABLE,
         external_service_id=101,
         seasons=[],

@@ -200,6 +200,41 @@ async def test_delete_media(gateway, base_url, mock_series_response):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("files_left", "series_deleted"), [(10, False), (0, True)])
+async def test_delete_media_removes_series_only_when_no_files_are_left(
+    gateway, base_url, files_left, series_deleted
+):
+    """Another season's files keep the series, even if nothing is monitored."""
+    series = {
+        "id": 1,
+        "title": "Test Series",
+        "seasons": [
+            {"seasonNumber": 1, "monitored": False},
+            {"seasonNumber": 2, "monitored": False},
+        ],
+        "statistics": {"episodeFileCount": files_left},
+    }
+
+    with respx.mock(base_url=base_url, assert_all_called=False) as respx_mock:
+        respx_mock.get("/api/v3/series/1").mock(
+            return_value=httpx.Response(200, json=series)
+        )
+        respx_mock.put("/api/v3/series/1").mock(
+            return_value=httpx.Response(200, json=series)
+        )
+        respx_mock.get("/api/v3/episode").mock(
+            return_value=httpx.Response(200, json=[])
+        )
+        delete_series = respx_mock.delete("/api/v3/series/1").mock(
+            return_value=httpx.Response(200)
+        )
+
+        await gateway.delete_media(1, MediaType.TV, [1])
+
+    assert delete_series.called is series_deleted
+
+
+@pytest.mark.asyncio
 async def test_delete_media_raises_for_movie(gateway):
     """Test delete_media raises ValueError for movie type."""
     with pytest.raises(ValueError, match="SonarrGateway only handles TV shows"):

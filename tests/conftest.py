@@ -229,7 +229,6 @@ def sample_media_request_entity(sample_request_dto_movie: RequestDTO) -> MediaRe
         request_id=sample_request_dto_movie.request_id,
         request_status=sample_request_dto_movie.request_status,
         updated_at=sample_request_dto_movie.updated_at,
-        media_id=sample_request_dto_movie.media_id,
         media_status=sample_request_dto_movie.media_status,
         external_service_id=sample_request_dto_movie.external_service_id,
         seasons=sample_request_dto_movie.seasons,

@@ -13,7 +13,6 @@ class PendingDeletionDTO:
     user_email: str
     media_type: MediaType
     external_service_id: int
-    media_id: int
     seasons: list[int]
     title: str
     poster: str

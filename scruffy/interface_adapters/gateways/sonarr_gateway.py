@@ -262,12 +262,13 @@ class SonarrGateway(MediaRepositoryInterface):
         )
 
     async def _delete_empty_series(self, series_id: int) -> None:
-        """Delete series if all seasons are unmonitored."""
+        """Delete series if all seasons are unmonitored and no files are left."""
         base_url, headers = self._get_config()
         series = await self.get_series(series_id)
-        if all(not season["monitored"] for season in series["seasons"]):
+        files_left = series.get("statistics", {}).get("episodeFileCount", 0)
+        if not files_left and not any(s["monitored"] for s in series["seasons"]):
             logger.info(
-                "Deleting empty series (all seasons unmonitored)",
+                "Deleting empty series (all seasons unmonitored, no files)",
                 extra={"series_id": series_id, "title": series.get("title")},
             )
             await self.http_client.delete(

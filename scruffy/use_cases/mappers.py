@@ -44,7 +44,6 @@ def map_request_dto_to_entity(dto: RequestDTO) -> MediaRequest:
         request_id=dto.request_id,
         request_status=dto.request_status,
         updated_at=dto.updated_at,
-        media_id=dto.media_id,
         media_status=dto.media_status,
         external_service_id=dto.external_service_id,
         seasons=dto.seasons,

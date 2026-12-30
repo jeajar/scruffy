@@ -46,7 +46,6 @@ async def test_media_managers(cls, media_type):
 @pytest.mark.asyncio
 async def test_seerr():
     await _gateway(SeerrGateway, 404).delete_request(1)
-    await _gateway(SeerrGateway, 404).delete_media(1)
 
     with pytest.raises(HttpRequestError):
         await _gateway(SeerrGateway, 500).delete_request(1)

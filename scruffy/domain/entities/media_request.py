@@ -16,7 +16,6 @@ class MediaRequest:
     request_id: int
     request_status: RequestStatus
     updated_at: datetime
-    media_id: int
     media_status: MediaStatus
     external_service_id: int
     seasons: list[int]

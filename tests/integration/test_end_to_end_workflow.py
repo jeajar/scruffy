@@ -103,10 +103,8 @@ async def test_complete_workflow_check_remind_delete(_mock_settings, in_memory_e
                 },
             )
         )
-        # Mock delete request
+        # Only the request is deleted; an unmocked media delete would fail here
         respx_mock.delete("/api/v1/request/1").mock(return_value=httpx.Response(200))
-        # Mock delete media
-        respx_mock.delete("/api/v1/media/99").mock(return_value=httpx.Response(200))
 
         # Mock Radarr API
         radarr_base = "http://radarr.test"

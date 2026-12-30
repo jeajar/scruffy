@@ -185,19 +185,6 @@ async def test_delete_request(gateway, base_url):
 
 
 @pytest.mark.asyncio
-async def test_delete_media(gateway, base_url):
-    """Test delete_media deletes media by ID."""
-    with respx.mock(base_url=base_url) as respx_mock:
-        respx_mock.delete("/api/v1/media/1").mock(
-            return_value=httpx.Response(200, json={})
-        )
-
-        await gateway.delete_media(1)
-
-        assert respx_mock.calls.last.request.url.path == "/api/v1/media/1"
-
-
-@pytest.mark.asyncio
 async def test_get_request_count(gateway, base_url):
     """Test get_request_count returns total count."""
     with respx.mock(base_url=base_url) as respx_mock:
