@@ -42,7 +42,6 @@ def sample_request():
         request_id=1,
         request_status=RequestStatus.APPROVED,
         updated_at=datetime.now(UTC),
-        media_id=99,
         media_status=MediaStatus.AVAILABLE,
         external_service_id=101,
         seasons=[],
@@ -71,7 +70,6 @@ async def test_execute_deletes_from_media_repository(
     mock_media_repository.delete_media = AsyncMock()
     mock_request_repository = use_case.request_repository
     mock_request_repository.delete_request = AsyncMock()
-    mock_request_repository.delete_media = AsyncMock()
     mock_notification_service = use_case.notification_service
     mock_notification_service.send_deletion_notice = AsyncMock()
 
@@ -88,11 +86,10 @@ async def test_execute_deletes_from_media_repository(
 async def test_execute_deletes_from_request_repository(
     use_case, mock_request_repository, sample_request, sample_media
 ):
-    """Test execute deletes request and media from request repository."""
+    """Test execute deletes the request from request repository."""
     mock_media_repository = use_case.media_repository
     mock_media_repository.delete_media = AsyncMock()
     mock_request_repository.delete_request = AsyncMock()
-    mock_request_repository.delete_media = AsyncMock()
     mock_notification_service = use_case.notification_service
     mock_notification_service.send_deletion_notice = AsyncMock()
 
@@ -100,9 +97,6 @@ async def test_execute_deletes_from_request_repository(
 
     mock_request_repository.delete_request.assert_called_once_with(
         sample_request.request_id
-    )
-    mock_request_repository.delete_media.assert_called_once_with(
-        sample_request.media_id
     )
 
 
@@ -115,7 +109,6 @@ async def test_execute_sends_deletion_notice(
     mock_media_repository.delete_media = AsyncMock()
     mock_request_repository = use_case.request_repository
     mock_request_repository.delete_request = AsyncMock()
-    mock_request_repository.delete_media = AsyncMock()
     mock_notification_service.send_deletion_notice = AsyncMock()
 
     await use_case.execute(sample_request, sample_media)
@@ -139,7 +132,6 @@ async def test_execute_calls_in_correct_order(
     """Test execute calls methods in correct order."""
     mock_media_repository.delete_media = AsyncMock()
     mock_request_repository.delete_request = AsyncMock()
-    mock_request_repository.delete_media = AsyncMock()
     mock_notification_service.send_deletion_notice = AsyncMock()
 
     await use_case.execute(sample_request, sample_media)
@@ -148,7 +140,6 @@ async def test_execute_calls_in_correct_order(
     call_order = [
         mock_media_repository.delete_media.call_count > 0,
         mock_request_repository.delete_request.call_count > 0,
-        mock_request_repository.delete_media.call_count > 0,
         mock_notification_service.send_deletion_notice.call_count > 0,
     ]
     assert all(call_order)
@@ -169,7 +160,6 @@ async def test_execute_handles_tv_with_seasons(
         request_id=2,
         request_status=RequestStatus.APPROVED,
         updated_at=datetime.now(UTC),
-        media_id=100,
         media_status=MediaStatus.AVAILABLE,
         external_service_id=102,
         seasons=[1, 2],
@@ -177,7 +167,6 @@ async def test_execute_handles_tv_with_seasons(
     mock_media_repository.delete_media = AsyncMock()
     mock_request_repository = use_case.request_repository
     mock_request_repository.delete_request = AsyncMock()
-    mock_request_repository.delete_media = AsyncMock()
     mock_notification_service = use_case.notification_service
     mock_notification_service.send_deletion_notice = AsyncMock()
 
@@ -205,7 +194,6 @@ async def test_media_manager_failure_leaves_request_for_retry(
         await use_case.execute(sample_request, sample_media)
 
     mock_request_repository.delete_request.assert_not_called()
-    mock_request_repository.delete_media.assert_not_called()
 
 
 PENDING = PendingDeletionDTO(
@@ -213,7 +201,6 @@ PENDING = PendingDeletionDTO(
     user_email="test@example.com",
     media_type=MediaType.TV,
     external_service_id=101,
-    media_id=99,
     seasons=[1],
     title="Show",
     poster="",
@@ -272,3 +259,42 @@ async def test_retry_deletes_nothing_if_wanted(
 
     mock_media_repository.delete_media.assert_not_called()
     mock_request_repository.delete_request.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_expiring_one_request_keeps_the_shows_other_requests(use_case):
+    """Seasons 1-2 expire; the separate request for season 3 must survive."""
+    requests = {1: [1, 2], 2: [3]}  # request id -> seasons, all for one show
+
+    async def delete_request(request_id):
+        del requests[request_id]
+
+    async def delete_media(_media_id):
+        requests.clear()  # Seerr cascades to every request for the show
+
+    use_case.request_repository.delete_request = delete_request
+    use_case.request_repository.delete_media = delete_media
+    expired = MediaRequest(
+        user_id=1,
+        user_email="tv@example.com",
+        media_type=MediaType.TV,
+        request_id=1,
+        request_status=RequestStatus.APPROVED,
+        updated_at=datetime.now(UTC),
+        media_status=MediaStatus.PARTIALLY_AVAILABLE,
+        external_service_id=101,
+        seasons=[1, 2],
+    )
+    show = Media(
+        id=101,
+        title="Show",
+        available=True,
+        available_since=datetime.now(UTC),
+        size_on_disk=1,
+        poster="",
+        seasons=[1, 2],
+    )
+
+    await use_case.execute(expired, show)
+
+    assert requests == {2: [3]}

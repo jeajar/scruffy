@@ -18,12 +18,10 @@ class RequestRepositoryInterface(ABC):
 
     @abstractmethod
     async def delete_request(self, request_id: int) -> None:
-        """Delete a request by its ID. Already gone is success."""
-        pass
+        """Delete one request, leaving any others for the same title.
 
-    @abstractmethod
-    async def delete_media(self, media_id: int) -> None:
-        """Delete media by its ID. Already gone is success."""
+        Already gone is success.
+        """
         pass
 
     @abstractmethod

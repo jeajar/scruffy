@@ -43,6 +43,8 @@ class PendingDeletionStore(PendingDeletionRepositoryInterface):
                 json.loads(r.payload)
                 for r in session.exec(select(PendingDeletionModel))
             ]
+        for row in rows:
+            row.pop("media_id", None)  # written by 0.7.0
         return [
             PendingDeletionDTO(**row | {"media_type": MediaType(row["media_type"])})
             for row in rows

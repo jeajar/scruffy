@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-30
+
+### Fixed
+- Expiring a request no longer removes the other requests for the same show. Scruffy deleted the show's media record in Seerr, which deletes every request attached to it, so the remaining seasons were never cleaned up. Only the expired request is deleted now. Seerr marks the deleted media as removed in its daily availability sync, so requesting it again can take up to a day.
+- A series is removed from Sonarr only when no episode files are left. Previously, unmonitored seasons could be left on disk with no series.
+
 ## [0.7.0] - 2026-12-29
 
 ### Changed

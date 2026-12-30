@@ -20,7 +20,6 @@ def test_media_request_creation():
         request_id=100,
         request_status=RequestStatus.APPROVED,
         updated_at=datetime.now(UTC),
-        media_id=99,
         media_status=MediaStatus.AVAILABLE,
         external_service_id=1000,
         seasons=[],
@@ -31,7 +30,6 @@ def test_media_request_creation():
     assert request.media_type == MediaType.MOVIE
     assert request.request_id == 100
     assert request.request_status == RequestStatus.APPROVED
-    assert request.media_id == 99
     assert request.media_status == MediaStatus.AVAILABLE
     assert request.external_service_id == 1000
     assert request.seasons == []
@@ -46,7 +44,6 @@ def test_media_request_is_immutable():
         request_id=100,
         request_status=RequestStatus.APPROVED,
         updated_at=datetime.now(UTC),
-        media_id=99,
         media_status=MediaStatus.AVAILABLE,
         external_service_id=1000,
         seasons=[],
@@ -65,7 +62,6 @@ def test_media_request_tv_with_seasons():
         request_id=200,
         request_status=RequestStatus.APPROVED,
         updated_at=datetime.now(UTC),
-        media_id=100,
         media_status=MediaStatus.PARTIALLY_AVAILABLE,
         external_service_id=2000,
         seasons=[1, 2],

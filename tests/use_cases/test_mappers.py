@@ -50,7 +50,6 @@ def test_map_request_dto_to_entity_movie(sample_request_dto_movie):
     assert entity.request_id == sample_request_dto_movie.request_id
     assert entity.request_status == sample_request_dto_movie.request_status
     assert entity.updated_at == sample_request_dto_movie.updated_at
-    assert entity.media_id == sample_request_dto_movie.media_id
     assert entity.media_status == sample_request_dto_movie.media_status
     assert entity.external_service_id == sample_request_dto_movie.external_service_id
     assert entity.seasons == sample_request_dto_movie.seasons
@@ -109,5 +108,4 @@ def test_map_request_dto_to_entity_preserves_all_fields(sample_request_dto_movie
     assert entity.user_id == sample_request_dto_movie.user_id
     assert entity.user_email == sample_request_dto_movie.user_email
     assert entity.request_id == sample_request_dto_movie.request_id
-    assert entity.media_id == sample_request_dto_movie.media_id
     assert entity.external_service_id == sample_request_dto_movie.external_service_id
