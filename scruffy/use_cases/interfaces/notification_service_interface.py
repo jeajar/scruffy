@@ -7,6 +7,11 @@ class NotificationServiceInterface(ABC):
     """Abstract interface for sending notifications."""
 
     @abstractmethod
+    def is_enabled(self) -> bool:
+        """Whether notices are actually delivered."""
+        pass
+
+    @abstractmethod
     async def send_reminder_notice(
         self,
         user_email: str,

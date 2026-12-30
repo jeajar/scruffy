@@ -11,6 +11,11 @@ class IEmailClient(ABC):
     """Abstract interface for sending transactional emails."""
 
     @abstractmethod
+    def is_enabled(self) -> bool:
+        """Whether emails are actually sent."""
+        ...
+
+    @abstractmethod
     async def send_deletion_notice(
         self, to_email: str, title: str, poster: str, days_left: int = 0
     ) -> None:

@@ -1,6 +1,5 @@
 """Background scheduler for scheduled check/process jobs."""
 
-import asyncio
 import logging
 from typing import TYPE_CHECKING
 
@@ -9,7 +8,6 @@ from apscheduler.triggers.cron import CronTrigger
 from sqlmodel import Session, select
 
 from scruffy.frameworks_and_drivers.database.database import get_engine
-from scruffy.frameworks_and_drivers.database.job_run_store import record_job_run_sync
 from scruffy.frameworks_and_drivers.database.schedule_model import ScheduleJobModel
 
 if TYPE_CHECKING:
@@ -22,36 +20,9 @@ def _make_job_runner(app: "FastAPI", job_type: str):
     """Return an async callable that runs the given job type using app.state.container."""
 
     async def _run() -> None:
-        container = app.state.container
-        success = False
-        error_message: str | None = None
-        summary: dict | None = None
-        try:
-            if job_type == "check":
-                results = await container.check_media_requests_use_case.execute_with_retention(
-                    container.retention_calculator
-                )
-                summary = {
-                    "items_checked": len(results),
-                    "needing_attention": sum(
-                        1 for r in results if r.retention.remind or r.retention.delete
-                    ),
-                }
-                logger.info("Scheduled check job completed")
-            elif job_type == "process":
-                summary = await container.process_media_use_case.execute()
-                logger.info("Scheduled process job completed")
-            else:
-                logger.warning("Unknown job_type in schedule: %s", job_type)
-            success = True
-        except Exception as e:
-            error_message = str(e)
-            logger.exception("Scheduled job %s failed: %s", job_type, e)
-        finally:
-            if job_type in ("check", "process"):
-                await asyncio.to_thread(
-                    record_job_run_sync, job_type, success, error_message, summary
-                )
+        outcome = await app.state.container.run_job_use_case.execute(job_type)
+        if outcome.success:
+            logger.info("Scheduled %s job completed", job_type)
 
     return _run
 

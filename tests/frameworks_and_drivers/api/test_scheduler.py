@@ -16,6 +16,7 @@ from scruffy.frameworks_and_drivers.api.scheduler import (
 )
 from scruffy.frameworks_and_drivers.database.database import reset_engine_for_testing
 from scruffy.frameworks_and_drivers.database.schedule_model import ScheduleJobModel
+from scruffy.use_cases.run_job_use_case import RunJobUseCase
 
 
 @pytest.fixture
@@ -35,6 +36,12 @@ def mock_container():
         }
     )
     container.retention_calculator = Mock()
+    container.run_job_use_case = RunJobUseCase(
+        container.check_media_requests_use_case,
+        container.process_media_use_case,
+        container.retention_calculator,
+        Mock(),
+    )
     return container
 
 

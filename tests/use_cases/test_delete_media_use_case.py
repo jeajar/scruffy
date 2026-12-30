@@ -179,3 +179,21 @@ async def test_execute_handles_tv_with_seasons(
         tv_request.media_type,
         tv_request.seasons,
     )
+
+
+@pytest.mark.asyncio
+async def test_media_manager_failure_leaves_request_for_retry(
+    use_case,
+    mock_media_repository,
+    mock_request_repository,
+    sample_request,
+    sample_media,
+):
+    """If the media manager fails, nothing else is touched."""
+    mock_media_repository.delete_media = AsyncMock(side_effect=RuntimeError("down"))
+
+    with pytest.raises(RuntimeError):
+        await use_case.execute(sample_request, sample_media)
+
+    mock_request_repository.delete_request.assert_not_called()
+    mock_request_repository.delete_media.assert_not_called()

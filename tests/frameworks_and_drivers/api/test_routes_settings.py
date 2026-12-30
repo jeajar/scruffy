@@ -165,6 +165,18 @@ class TestSettingsPatch:
         assert data["retention_days"] == 45
         assert data["reminder_days"] == 10
 
+    def test_patch_rejects_reminder_not_shorter_than_retention(self, client):
+        """An invalid window is rejected and nothing is stored."""
+        response = client.patch(
+            "/api/admin/settings",
+            json={"retention_days": 5, "reminder_days": 30, "extension_days": 99},
+        )
+
+        assert response.status_code == 400
+        data = client.get("/api/admin/settings").json()
+        assert data["retention_days"] == 30
+        assert data["extension_days"] == 7
+
 
 class TestSettingsTestService:
     """Tests for POST /api/admin/settings/services/test/{service}."""

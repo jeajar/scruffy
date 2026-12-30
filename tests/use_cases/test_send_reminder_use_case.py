@@ -133,3 +133,19 @@ async def test_execute_with_different_days_left(
 
     call_args = mock_notification_service.send_reminder_notice.call_args
     assert call_args[0][2] == 3  # days_left
+
+
+@pytest.mark.asyncio
+async def test_execute_records_nothing_when_notices_disabled(
+    use_case,
+    mock_reminder_repository,
+    mock_notification_service,
+    sample_request,
+    sample_media,
+):
+    """An unsent reminder must not later permit deletion."""
+    mock_notification_service.is_enabled.return_value = False
+
+    assert await use_case.execute(sample_request, sample_media, days_left=7) is False
+
+    mock_reminder_repository.add_reminder.assert_not_called()

@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from scruffy.frameworks_and_drivers.api.app import create_app
 from scruffy.frameworks_and_drivers.api.auth import PlexUser, require_admin
 from scruffy.frameworks_and_drivers.database.database import reset_engine_for_testing
+from scruffy.use_cases.run_job_use_case import RunJobUseCase
 
 
 @pytest.fixture
@@ -50,6 +51,12 @@ def mock_container():
     container.sonarr_gateway = Mock()
     container.sonarr_gateway.status = AsyncMock(return_value=True)
     container.retention_calculator = Mock()
+    container.run_job_use_case = RunJobUseCase(
+        container.check_media_requests_use_case,
+        container.process_media_use_case,
+        container.retention_calculator,
+        Mock(),
+    )
     return container
 
 

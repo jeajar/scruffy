@@ -176,8 +176,8 @@ async def test_execute_with_retention_reminder_sent_true_when_reminder_exists(
 ):
     """Test execute_with_retention sets reminder_sent=True when reminder was sent."""
     mock_reminder_repository = Mock()
-    mock_reminder_repository.get_request_ids_with_reminders = Mock(
-        return_value={sample_request_dto_movie.request_id}
+    mock_reminder_repository.get_reminder_dates = Mock(
+        return_value={sample_request_dto_movie.request_id: datetime.now(UTC)}
     )
     use_case = CheckMediaRequestsUseCase(
         mock_request_repository,
@@ -194,7 +194,7 @@ async def test_execute_with_retention_reminder_sent_true_when_reminder_exists(
 
     assert len(results) == 1
     assert results[0].retention.reminder_sent is True
-    mock_reminder_repository.get_request_ids_with_reminders.assert_called_once_with(
+    mock_reminder_repository.get_reminder_dates.assert_called_once_with(
         [sample_request_dto_movie.request_id]
     )
 
@@ -209,7 +209,7 @@ async def test_execute_with_retention_reminder_sent_false_when_no_reminder(
 ):
     """Test execute_with_retention sets reminder_sent=False when no reminder was sent."""
     mock_reminder_repository = Mock()
-    mock_reminder_repository.get_request_ids_with_reminders = Mock(return_value=set())
+    mock_reminder_repository.get_reminder_dates = Mock(return_value={})
     use_case = CheckMediaRequestsUseCase(
         mock_request_repository,
         mock_media_repository,

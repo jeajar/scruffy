@@ -9,8 +9,16 @@ from fastapi.testclient import TestClient
 
 from scruffy.frameworks_and_drivers.api.app import create_app
 from scruffy.frameworks_and_drivers.api.auth import PlexUser, require_admin
-from scruffy.frameworks_and_drivers.database.database import reset_engine_for_testing
-from scruffy.frameworks_and_drivers.database.job_run_store import record_job_run_sync
+from scruffy.frameworks_and_drivers.database.database import (
+    get_engine,
+    reset_engine_for_testing,
+)
+from scruffy.frameworks_and_drivers.database.job_run_store import JobRunStore
+from scruffy.use_cases.run_job_use_case import RunJobUseCase
+
+
+def record_job_run_sync(*args):
+    JobRunStore(get_engine()).add(*args)
 
 
 @pytest.fixture
@@ -71,6 +79,9 @@ def app_with_jobs_db(mock_container):
                     mock_settings.api_port = 3000
                     mock_settings.api_enabled = True
                     mock_settings.cors_origins = None
+                    mock_container.run_job_use_case = RunJobUseCase(
+                        Mock(), Mock(), Mock(), JobRunStore(get_engine())
+                    )
                     app = create_app()
                     app.state.container = mock_container
                     yield app

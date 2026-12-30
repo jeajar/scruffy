@@ -13,7 +13,7 @@ from scruffy.frameworks_and_drivers.database.database import (
     reset_engine_for_testing,
 )
 from scruffy.frameworks_and_drivers.database.job_run_model import JobRunModel
-from scruffy.frameworks_and_drivers.database.job_run_store import record_job_run_sync
+from scruffy.frameworks_and_drivers.database.job_run_store import JobRunStore
 
 
 @pytest.fixture
@@ -28,14 +28,14 @@ def _temp_db():
             yield
 
 
-def test_record_job_run_sync_persists_summary(_temp_db):
-    """Test that record_job_run_sync stores summary JSON."""
+def test_job_run_store_add_persists_summary(_temp_db):
+    """Test that JobRunStore.add stores summary JSON."""
     summary = {
         "reminders_sent": [{"email": "a@b.com", "title": "X", "days_left": 3}],
         "needs_attention": [],
         "deletions": [],
     }
-    record_job_run_sync("process", True, None, summary)
+    JobRunStore(get_engine()).add("process", True, None, summary)
 
     engine = get_engine()
     with Session(engine) as session:
@@ -49,9 +49,9 @@ def test_record_job_run_sync_persists_summary(_temp_db):
     assert parsed["deletions"] == summary["deletions"]
 
 
-def test_record_job_run_sync_without_summary(_temp_db):
-    """Test that record_job_run_sync with no summary stores None."""
-    record_job_run_sync("check", True, None)
+def test_job_run_store_add_without_summary(_temp_db):
+    """Test that JobRunStore.add with no summary stores None."""
+    JobRunStore(get_engine()).add("check", True, None)
 
     engine = get_engine()
     with Session(engine) as session:

@@ -36,6 +36,10 @@ class FastMailClient(IEmailClient):
             "smtp_starttls": settings.smtp_starttls,
         }
 
+    def is_enabled(self) -> bool:
+        """Whether emails are actually sent."""
+        return bool(self._get_config().get("enabled", False))
+
     def _get_fastmail(self) -> FastMail | None:
         """Build FastMail from current config. Returns None if email disabled."""
         config = self._get_config()

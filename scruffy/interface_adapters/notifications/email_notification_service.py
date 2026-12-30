@@ -12,6 +12,10 @@ class EmailNotificationService(NotificationServiceInterface):
         """Initialize with email client."""
         self.email_client = email_client
 
+    def is_enabled(self) -> bool:
+        """Whether notices are actually delivered."""
+        return self.email_client.is_enabled()
+
     async def send_reminder_notice(
         self,
         user_email: str,

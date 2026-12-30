@@ -1,3 +1,4 @@
+from functools import lru_cache
 from pathlib import Path
 
 from sqlalchemy import Engine, text
@@ -5,6 +6,15 @@ from sqlalchemy.exc import OperationalError
 from sqlmodel import SQLModel, create_engine
 
 from scruffy.frameworks_and_drivers.config.settings import settings
+
+# Imported so create_all sees every table, whoever asks for the engine first
+from scruffy.frameworks_and_drivers.database import (  # noqa: F401
+    extension_model,
+    job_run_model,
+    reminder_model,
+    schedule_model,
+    settings_model,
+)
 
 
 def _migrate_job_run_summary(engine: Engine) -> None:
@@ -81,11 +91,9 @@ def _migrate_schedule_job_type_unique(engine: Engine) -> None:
                 raise
 
 
-def get_engine() -> Engine:
-    """Get or create database engine."""
-    db_path = Path("scruffy.db")
-    if settings.data_dir:
-        db_path = Path(settings.data_dir) / "scruffy.db"
+@lru_cache
+def _open_database(db_path: Path) -> Engine:
+    """Create the engine, tables and migrations once per database file."""
     engine = create_engine(f"sqlite:///{db_path}")
     SQLModel.metadata.create_all(engine)
     try:
@@ -101,9 +109,14 @@ def get_engine() -> Engine:
     return engine
 
 
-def reset_engine_for_testing() -> None:
-    """Clear any cached engine so tests get a fresh engine with patched settings.
+def get_engine() -> Engine:
+    """Get the database engine."""
+    db_path = Path("scruffy.db")
+    if settings.data_dir:
+        db_path = Path(settings.data_dir) / "scruffy.db"
+    return _open_database(db_path)
 
-    No-op when get_engine() does not cache (current implementation).
-    Exists so tests can call it before patching settings.data_dir.
-    """
+
+def reset_engine_for_testing() -> None:
+    """Forget cached engines so tests start from a clean slate."""
+    _open_database.cache_clear()

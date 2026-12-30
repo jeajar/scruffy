@@ -1,6 +1,5 @@
 """Use case for deleting media and sending notifications."""
 
-import asyncio
 import logging
 
 from scruffy.domain.entities.media import Media
@@ -34,8 +33,12 @@ class DeleteMediaUseCase:
         self.notification_service = notification_service
         logger.debug("Initialized DeleteMediaUseCase")
 
-    async def execute(self, request: MediaRequest, media: Media) -> None:
-        """Delete media and send notification."""
+    async def execute(self, request: MediaRequest, media: Media) -> bool:
+        """Delete media, then notify. Returns False if only the notice failed.
+
+        The media manager goes first: if it fails, the Seerr request survives
+        and the next run retries.
+        """
         logger.info(
             "Starting media deletion",
             extra={
@@ -48,38 +51,26 @@ class DeleteMediaUseCase:
             },
         )
 
-        # Delete from media service (Radarr/Sonarr) and Seerr in parallel
-        await asyncio.gather(
-            self.media_repository.delete_media(
-                request.external_service_id, request.media_type, request.seasons
-            ),
-            self._delete_from_seerr(request),
-        )
-
-        # Send notification after both deletions complete
-        media_dto = map_media_entity_to_dto(media)
-        logger.debug(
-            "Sending deletion notification",
-            extra={"user_email": request.user_email, "title": media.title},
-        )
-        await self.notification_service.send_deletion_notice(
-            request.user_email, media_dto
-        )
-
-        logger.info(
-            "Media deletion completed",
-            extra={
-                "request_id": request.request_id,
-                "title": media.title,
-                "user_email": request.user_email,
-            },
-        )
-
-    async def _delete_from_seerr(self, request: MediaRequest) -> None:
-        """Remove request and media from Seerr (request_repository)."""
-        logger.debug(
-            "Deleting from Seerr",
-            extra={"request_id": request.request_id, "media_id": request.media_id},
+        await self.media_repository.delete_media(
+            request.external_service_id, request.media_type, request.seasons
         )
         await self.request_repository.delete_request(request.request_id)
         await self.request_repository.delete_media(request.media_id)
+
+        logger.info(
+            "Media deletion completed",
+            extra={"request_id": request.request_id, "title": media.title},
+        )
+        if not request.user_email:
+            return True
+        try:
+            await self.notification_service.send_deletion_notice(
+                request.user_email, map_media_entity_to_dto(media)
+            )
+        except Exception as e:
+            logger.error(
+                "Failed to send deletion notice",
+                extra={"request_id": request.request_id, "error": str(e)},
+            )
+            return False
+        return True

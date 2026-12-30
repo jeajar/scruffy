@@ -2,10 +2,13 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from scruffy.domain.entities.media import Media
 from scruffy.domain.services.retention_calculator import (
     RetentionCalculator,
     RetentionResult,
+    Verdict,
 )
 from scruffy.domain.value_objects.retention_policy import RetentionPolicy
 
@@ -74,7 +77,7 @@ def test_evaluate_media_should_delete(retention_policy):
     result = calculator.evaluate(media)
 
     assert result.delete is True
-    assert result.remind is True  # Should also remind when deleting
+    assert result.remind is False  # exactly one verdict
     assert result.days_left < 0
 
 
@@ -202,3 +205,48 @@ def test_evaluate_with_extension_days(retention_policy):
     assert result_ext.remind is False
     assert result_ext.delete is False
     assert result_ext.days_left == 13
+
+
+def _media(age_days):
+    return Media(
+        id=1,
+        title="Test Movie",
+        available=True,
+        available_since=datetime.now(UTC) - timedelta(days=age_days),
+        size_on_disk=1,
+        poster="",
+        seasons=[],
+    )
+
+
+@pytest.mark.parametrize(
+    ("age", "notified_days_ago", "extension", "verdict", "days_left"),
+    [
+        (100, None, 0, Verdict.REMIND, 7),  # overdue, never told: full window
+        (100, 0, 0, Verdict.REMIND, 7),
+        (100, 6, 0, Verdict.REMIND, 1),
+        (100, 7, 0, Verdict.DELETE, 0),
+        (30, 7, 0, Verdict.DELETE, 0),  # normal flow is unchanged
+        (26, 0, 0, Verdict.REMIND, 7),  # late first reminder
+        (100, 7, 7, Verdict.REMIND, 7),  # extension still counts when overdue
+        (100, 14, 7, Verdict.DELETE, 0),
+    ],
+)
+def test_notice_window(
+    retention_policy, age, notified_days_ago, extension, verdict, days_left
+):
+    """Deletion requires a full reminder window after the reminder was sent."""
+    sent = (
+        None
+        if notified_days_ago is None
+        else datetime.now(UTC) - timedelta(days=notified_days_ago)
+    )
+
+    result = RetentionCalculator(retention_policy).evaluate(
+        _media(age),
+        extension_days=extension,
+        notice_required=True,
+        notice_sent_at=sent,
+    )
+
+    assert (result.verdict, result.days_left) == (verdict, days_left)

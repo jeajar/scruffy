@@ -8,10 +8,7 @@ from fastapi import APIRouter, HTTPException
 
 from scruffy.frameworks_and_drivers.api.auth import AuthenticatedUser
 from scruffy.frameworks_and_drivers.api.dependencies import ContainerDep
-from scruffy.frameworks_and_drivers.database.settings_store import (
-    get_extension_days,
-    get_seerr_url,
-)
+from scruffy.frameworks_and_drivers.database.settings_store import read_settings
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 
 logger = logging.getLogger(__name__)
@@ -95,14 +92,14 @@ async def get_media_list(
                 }
             )
 
-        seerr_url = get_seerr_url()
-        extension_days = get_extension_days()
+        current = read_settings()
+        seerr_url = current.seerr_url
         response = {
             "media": media_list,
             "count": len(media_list),
             # NOTE: JSON key stays "overseerr_url" for frontend API compatibility.
             "overseerr_url": seerr_url.rstrip("/") if seerr_url else None,
-            "extension_days": extension_days,
+            "extension_days": current.extension_days,
         }
         _media_list_cache = response
         _media_list_cache_expires_at = now + _MEDIA_LIST_CACHE_TTL_SECONDS

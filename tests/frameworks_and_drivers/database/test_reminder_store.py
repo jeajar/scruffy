@@ -1,5 +1,7 @@
 """Tests for ReminderStore."""
 
+from datetime import UTC, datetime
+
 import pytest
 
 from scruffy.frameworks_and_drivers.database.reminder_model import ReminderModel
@@ -64,30 +66,17 @@ def test_store_initialization_default_engine():
     assert store.has_reminder(request_id=999) is False
 
 
-def test_get_request_ids_with_reminders_empty_list(store):
-    """Test get_request_ids_with_reminders returns empty set for empty input."""
-    assert store.get_request_ids_with_reminders([]) == set()
+def test_get_reminder_dates_empty_list(store):
+    """Test get_reminder_dates returns empty dict for empty input."""
+    assert store.get_reminder_dates([]) == {}
 
 
-def test_get_request_ids_with_reminders_none_exist(store):
-    """Test get_request_ids_with_reminders returns empty set when no reminders exist."""
-    result = store.get_request_ids_with_reminders([1, 2, 3])
-    assert result == set()
-
-
-def test_get_request_ids_with_reminders_some_exist(store):
-    """Test get_request_ids_with_reminders returns only IDs that have reminders."""
+def test_get_reminder_dates_returns_only_reminded(store):
+    """Test get_reminder_dates maps reminded IDs to the date sent."""
     store.add_reminder(request_id=1, user_id=1)
     store.add_reminder(request_id=3, user_id=1)
 
-    result = store.get_request_ids_with_reminders([1, 2, 3, 4])
-    assert result == {1, 3}
+    result = store.get_reminder_dates([1, 2, 3, 4])
 
-
-def test_get_request_ids_with_reminders_all_exist(store):
-    """Test get_request_ids_with_reminders when all requested IDs have reminders."""
-    store.add_reminder(request_id=1, user_id=1)
-    store.add_reminder(request_id=2, user_id=1)
-
-    result = store.get_request_ids_with_reminders([1, 2])
-    assert result == {1, 2}
+    assert set(result) == {1, 3}
+    assert result[1].date() == datetime.now(UTC).date()

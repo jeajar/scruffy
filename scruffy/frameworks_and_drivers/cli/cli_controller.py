@@ -9,7 +9,6 @@ from rich.console import Console
 from rich.table import Table
 
 from scruffy.frameworks_and_drivers.config.settings import settings
-from scruffy.frameworks_and_drivers.database.job_run_store import record_job_run_sync
 from scruffy.frameworks_and_drivers.di.container import Container
 from scruffy.frameworks_and_drivers.utils.logging import configure_logging, get_logger
 from scruffy.interface_adapters.presenters.cli_presenter import CLIPresenter
@@ -53,53 +52,26 @@ def get_container() -> Container:
     return _container
 
 
-async def async_check_media():
-    """Async function to check media with retention information."""
+async def _run_job(job_type: str):
+    """Validate, then run a job. Exits non-zero if it failed."""
     container = get_container()
     if not await async_validate():
         raise typer.Exit(1)
-    success = False
-    error_message: str | None = None
-    summary = None
-    try:
-        result = await container.check_media_requests_use_case.execute_with_retention(
-            container.retention_calculator
-        )
-        summary = {
-            "items_checked": len(result),
-            "needing_attention": sum(
-                1 for r in result if r.retention.remind or r.retention.delete
-            ),
-        }
-        success = True
-        return result
-    except Exception as e:
-        error_message = str(e)
-        raise
-    finally:
-        await asyncio.to_thread(
-            record_job_run_sync, "check", success, error_message, summary
-        )
+    outcome = await container.run_job_use_case.execute(job_type)
+    if not outcome.success:
+        console.print(f"[red]✗ {job_type} failed: {outcome.error_message}[/red]")
+        raise typer.Exit(1)
+    return outcome
+
+
+async def async_check_media():
+    """Async function to check media with retention information."""
+    return (await _run_job("check")).results
 
 
 async def async_process_media() -> None:
     """Async function to process media."""
-    container = get_container()
-    if not await async_validate():
-        raise typer.Exit(1)
-    success = False
-    error_message: str | None = None
-    summary = None
-    try:
-        summary = await container.process_media_use_case.execute()
-        success = True
-    except Exception as e:
-        error_message = str(e)
-        raise
-    finally:
-        await asyncio.to_thread(
-            record_job_run_sync, "process", success, error_message, summary
-        )
+    await _run_job("process")
 
 
 async def async_validate() -> bool:

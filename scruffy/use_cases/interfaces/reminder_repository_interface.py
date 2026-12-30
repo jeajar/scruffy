@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from datetime import datetime
 
 
 class ReminderRepositoryInterface(ABC):
@@ -15,6 +16,6 @@ class ReminderRepositoryInterface(ABC):
         pass
 
     @abstractmethod
-    def get_request_ids_with_reminders(self, request_ids: list[int]) -> set[int]:
-        """Return set of request_ids that have reminder records."""
+    def get_reminder_dates(self, request_ids: list[int]) -> dict[int, datetime]:
+        """Return the date sent (UTC) for each request_id that has a reminder."""
         pass
