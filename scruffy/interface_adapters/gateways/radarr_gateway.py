@@ -4,7 +4,10 @@ import logging
 from datetime import datetime
 
 from scruffy.domain.value_objects.media_type import MediaType
-from scruffy.interface_adapters.gateways.poster import extract_poster_url
+from scruffy.interface_adapters.gateways.poster import (
+    extract_backdrop_url,
+    extract_poster_url,
+)
 from scruffy.interface_adapters.interfaces.http_client_interface import (
     HttpRequestError,
     IHttpClient,
@@ -103,6 +106,7 @@ class RadarrGateway(MediaRepositoryInterface):
             size_on_disk=int(data.get("sizeOnDisk", 0)),
             id=int(data.get("id", external_service_id)),
             seasons=[],
+            backdrop=extract_backdrop_url(data.get("images", [])) or "",
         )
 
     async def delete_media(

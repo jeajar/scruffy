@@ -1,343 +1,231 @@
 import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import {
-  Film,
-  Trash2,
-  AlertTriangle,
-  CheckCircle2,
-  MoreVertical,
-  Clock,
-  ExternalLink,
-} from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { AlertTriangle, Film } from "lucide-react";
 import { Layout } from "@/components/layout";
-import { Badge } from "@/components/ui/badge";
-import { LoadingScreen } from "@/components/ui/loading-screen";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { RequestCard } from "@/components/RequestCard";
+import { RequestExtensionModal } from "@/components/RequestExtensionModal";
+import { RequestFilterBar } from "@/components/RequestFilterBar";
+import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/useAuth";
 import { useMedia } from "@/hooks/useMedia";
-import { cn, formatDate } from "@/lib/utils";
-import { type MediaItem } from "@/lib/api";
+import { usePageSize, type PageSize } from "@/hooks/usePageSize";
+import type { MediaListResponse } from "@/lib/api";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Button } from "@/components/ui/button";
-import { MediaPoster, MediaSeasons, MediaTypeBadge } from "@/components/media";
-import { RequestExtensionModal } from "@/components/RequestExtensionModal";
+  filterRequests,
+  isLeavingSoon,
+  paginate,
+  parseFilters,
+  totalSize,
+  type RequestFilters,
+} from "@/lib/requests";
+import { formatSize } from "@/lib/utils";
+
+interface HomeSearch extends RequestFilters {
+  /** Request to extend, from the link in reminder emails. */
+  extend?: number;
+  page?: number;
+}
 
 export const Route = createFileRoute("/")({
   component: HomePage,
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): HomeSearch => ({
+    ...parseFilters(search),
     extend: Number(search.extend) || undefined,
+    page: Number(search.page) || undefined,
   }),
 });
 
-function HomePage() {
-  const navigate = useNavigate();
-  const { extend } = Route.useSearch();
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
-  const {
-    media,
-    count,
-    overseerrUrl,
-    extensionDays,
-    isLoading: mediaLoading,
-    isFetched,
-    refetch,
-  } = useMedia(isAuthenticated);
-  const [selectedRequestId, setSelectedRequestId] = useState<number>();
+const PAGE_SIZES: PageSize[] = [25, 50, 100];
 
-  // Show full loading screen during initial load (auth check or first media fetch)
-  if (authLoading || (mediaLoading && !isFetched)) {
-    return <LoadingScreen />;
-  }
-  if (!isAuthenticated) {
+function HomePage() {
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { data, error, isFetching, refetch, markExtended } =
+    useMedia(isAuthenticated);
+
+  if (!authLoading && !isAuthenticated) {
     return <Navigate to="/login" search={{}} replace />;
   }
-
-  // The extend search param (e.g. from email link after login) also opens the modal
-  const extendRequestId = extend ?? selectedRequestId;
-
-  const closeExtendModal = () => {
-    setSelectedRequestId(undefined);
-    if (extend !== undefined) {
-      navigate({ to: "/", search: { extend: undefined } });
-    }
-  };
 
   return (
     <Layout>
       <div className="px-4 sm:px-0">
-        {/* Header */}
-        <div className="sm:flex sm:items-center">
-          <div className="sm:flex-auto">
-            <h1 className="text-2xl font-semibold text-white">
-              Media Requests
-            </h1>
-            <p className="mt-2 text-sm text-gray-400">
-              A list of all available media requests and when Scruffy will clean
-              them up.
-            </p>
-          </div>
-          <div className="mt-4 sm:ml-16 sm:mt-0 sm:flex-none">
-            <Badge variant="secondary" className="text-sm">
-              {count} items
-            </Badge>
-          </div>
-        </div>
-
-        {media.length > 0 ? (
-          <>
-            {/* Media Table */}
-            <div className="mt-8 flow-root">
-              <div className="-mx-4 -my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
-                <div className="inline-block min-w-full py-2 align-middle sm:px-6 lg:px-8">
-                  <div className="overflow-hidden shadow ring-1 ring-gray-700 sm:rounded-lg">
-                    <Table className="min-w-[600px]">
-                      <TableHeader className="bg-scruffy-dark">
-                        <TableRow className="border-gray-700 hover:bg-scruffy-dark">
-                          <TableHead className="sticky left-0 z-10 bg-scruffy-dark text-white font-semibold pl-6">
-                            Media
-                          </TableHead>
-                          <TableHead className="text-white font-semibold">
-                            Type
-                          </TableHead>
-                          <TableHead className="text-white font-semibold">
-                            Available Since
-                          </TableHead>
-                          <TableHead className="text-white font-semibold">
-                            Days Left
-                          </TableHead>
-                          <TableHead className="text-white font-semibold">
-                            Status
-                          </TableHead>
-                          <TableHead className="text-white font-semibold w-12">
-                            <span className="sr-only">Actions</span>
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody className="bg-scruffy-darker">
-                        {media.map((item) => (
-                          <MediaRow
-                            key={`${item.request.id}-${item.media.id}`}
-                            item={item}
-                            overseerrUrl={overseerrUrl}
-                            onExtend={() =>
-                              setSelectedRequestId(item.request.id)
-                            }
-                          />
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Legend */}
-            <div className="mt-8 rounded-lg bg-scruffy-dark p-4 border border-gray-700">
-              <h3 className="text-sm font-medium text-white mb-3">
-                Status Legend
-              </h3>
-              <div className="flex flex-wrap gap-4 text-sm">
-                <div className="flex items-center">
-                  <Badge variant="safe" className="mr-2">
-                    Green
-                  </Badge>
-                  <span className="text-gray-400">Safe - plenty of time</span>
-                </div>
-                <div className="flex items-center">
-                  <Badge variant="warning" className="mr-2">
-                    Yellow
-                  </Badge>
-                  <span className="text-gray-400">
-                    Warning - reminder period
-                  </span>
-                </div>
-                <div className="flex items-center">
-                  <Badge variant="danger" className="mr-2">
-                    Red
-                  </Badge>
-                  <span className="text-gray-400">Due for deletion</span>
-                </div>
-              </div>
-            </div>
-          </>
-        ) : (
-          /* Empty state */
-          <div className="mt-8 text-center">
-            <div className="rounded-lg border-2 border-dashed border-gray-700 p-12">
-              <Film className="mx-auto h-12 w-12 text-gray-500" />
-              <h3 className="mt-4 text-lg font-medium text-white">
-                No media requests
-              </h3>
-              <p className="mt-2 text-sm text-gray-400">
-                There are no available media requests to display at this time.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {extendRequestId !== undefined && (
-          <RequestExtensionModal
-            requestId={extendRequestId}
-            item={media.find((m) => m.request.id === extendRequestId)}
-            extensionDays={extensionDays}
-            onClose={closeExtendModal}
-            onSuccess={refetch}
+        <h1 className="text-2xl font-semibold text-white">Requests</h1>
+        {data ? (
+          <RequestList
+            data={data}
+            refreshFailed={!!error}
+            onExtended={markExtended}
           />
+        ) : error ? (
+          <Notice title="Unable to load requests">
+            <Button onClick={() => refetch()} disabled={isFetching}>
+              {isFetching ? "Retrying..." : "Retry"}
+            </Button>
+          </Notice>
+        ) : (
+          <ListSkeleton />
         )}
       </div>
     </Layout>
   );
 }
 
-function MediaRowActions({
-  request,
-  overseerrUrl,
-  isExtended,
-  onExtend,
+function RequestList({
+  data,
+  refreshFailed,
+  onExtended,
 }: {
-  request: MediaItem["request"];
-  overseerrUrl: string | null;
-  isExtended: boolean;
-  onExtend: () => void;
+  data: MediaListResponse;
+  refreshFailed: boolean;
+  onExtended: (requestId: number) => void;
 }) {
+  const navigate = useNavigate({ from: "/" });
+  const { extend, page: requestedPage = 1, ...filters } = Route.useSearch();
+  const [pageSize, setPageSize] = usePageSize(
+    "scruffy_requests_page_size",
+    PAGE_SIZES
+  );
+  const [expandedId, setExpandedId] = useState<number>();
+  const [selectedId, setSelectedId] = useState<number>();
+  const extendId = extend ?? selectedId;
+
+  const matching = filterRequests(data.media, filters);
+  const { page, items } = paginate(matching, requestedPage, pageSize ?? 25);
+
+  const setFilters = (changes: RequestFilters, replace = false) =>
+    navigate({
+      search: (prev) => ({ ...prev, ...changes, page: undefined }),
+      replace,
+    });
+
+  const clearFilters = () => navigate({ search: {} });
+
+  const goToPage = (next: number) => {
+    navigate({ search: (prev) => ({ ...prev, page: next }) });
+    window.scrollTo(0, 0);
+  };
+
+  const closeExtend = () => {
+    setSelectedId(undefined);
+    if (extend !== undefined) {
+      navigate({
+        search: (prev) => ({ ...prev, extend: undefined }),
+        replace: true,
+      });
+    }
+  };
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-10 w-10 text-gray-400 hover:text-white"
-        >
-          <MoreVertical className="h-4 w-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        className="bg-scruffy-dark border-gray-700"
-      >
-        {overseerrUrl && request.tmdb_id && (
-          <DropdownMenuItem
-            asChild
-            className="text-gray-300 focus:bg-gray-700 focus:text-white"
-          >
-            <a
-              href={`${overseerrUrl}/${request.type}/${request.tmdb_id}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <ExternalLink className="h-4 w-4 mr-2" />
-              Open in Seerr
-            </a>
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem
-          onClick={onExtend}
-          disabled={isExtended}
-          className="text-gray-300 focus:bg-gray-700 focus:text-white"
-        >
-          <Clock className="h-4 w-4 mr-2" />
-          {isExtended ? "Already extended" : "Request extension"}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <p className="mt-1 text-sm text-gray-400">
+        {data.count} {data.count === 1 ? "request" : "requests"} ·{" "}
+        {formatSize(totalSize(data.media))} on disk ·{" "}
+        {formatSize(totalSize(data.media.filter(isLeavingSoon)))} leaving soon
+      </p>
+
+      {refreshFailed && (
+        <Warning>Unable to refresh. This list may be out of date.</Warning>
+      )}
+      {data.failed_lookups > 0 && (
+        <Warning>
+          Unable to check {data.failed_lookups}{" "}
+          {data.failed_lookups === 1 ? "request" : "requests"}. Some information
+          may be missing.
+        </Warning>
+      )}
+
+      <RequestFilterBar filters={filters} onChange={setFilters} />
+
+      {items.length > 0 ? (
+        <>
+          <ul className="mt-4 space-y-3">
+            {items.map((item) => (
+              <RequestCard
+                key={item.request.id}
+                item={item}
+                seerrUrl={data.overseerr_url}
+                expanded={expandedId === item.request.id}
+                onToggle={() =>
+                  setExpandedId((id) =>
+                    id === item.request.id ? undefined : item.request.id
+                  )
+                }
+                onExtend={() => setSelectedId(item.request.id)}
+              />
+            ))}
+          </ul>
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            pageSizes={PAGE_SIZES}
+            total={matching.length}
+            onPageChange={goToPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              goToPage(1);
+            }}
+          />
+        </>
+      ) : data.count > 0 ? (
+        <Notice title="No matching requests">
+          <Button onClick={clearFilters}>Show all requests</Button>
+        </Notice>
+      ) : (
+        <Notice title="No requests">
+          <p className="text-sm text-gray-400">
+            Requests approved in Seerr will show up here.
+          </p>
+        </Notice>
+      )}
+
+      {extendId !== undefined && (
+        <RequestExtensionModal
+          requestId={extendId}
+          item={data.media.find((m) => m.request.id === extendId)}
+          extensionDays={data.extension_days}
+          onClose={closeExtend}
+          onSuccess={() => onExtended(extendId)}
+        />
+      )}
+    </>
   );
 }
 
-function getStatus(retention: MediaItem["retention"]) {
-  if (retention.delete) {
-    return {
-      text: "Scheduled for deletion",
-      color: "text-red-400",
-      Icon: Trash2,
-    };
-  }
-  if (retention.remind) {
-    return {
-      text: retention.reminder_sent ? "Reminder sent" : "Approaching deletion",
-      color: "text-yellow-400",
-      Icon: AlertTriangle,
-    };
-  }
-  return { text: "Safe", color: "text-green-400", Icon: CheckCircle2 };
-}
-
-function getDaysLeftVariant(retention: MediaItem["retention"]) {
-  if (retention.days_left <= 0) return "danger";
-  return retention.remind ? "warning" : "safe";
-}
-
-function MediaRow({
-  item,
-  overseerrUrl,
-  onExtend,
-}: {
-  item: MediaItem;
-  overseerrUrl: string | null;
-  onExtend: () => void;
-}) {
-  const { media, request, retention } = item;
-  const isExtended = request.extended ?? retention.extended ?? false;
-
-  const status = getStatus(retention);
-
+function ListSkeleton() {
   return (
-    <TableRow className="border-gray-700 hover:bg-scruffy-dark transition-colors">
-      <TableCell className="sticky left-0 z-10 bg-scruffy-darker pl-6">
-        <div className="flex items-center">
-          <MediaPoster item={item} className="h-16 w-11" />
-          <div className="ml-4">
-            <div className="font-medium text-white">{media.title}</div>
-            <MediaSeasons seasons={media.seasons} />
-          </div>
-        </div>
-      </TableCell>
-      <TableCell>
-        <div className="flex items-center gap-2">
-          <MediaTypeBadge type={request.type} />
-          {isExtended && (
-            <Badge variant="secondary" className="gap-1">
-              <Clock className="h-3 w-3" />
-              Extended
-            </Badge>
-          )}
-        </div>
-      </TableCell>
-      <TableCell className="text-gray-300">
-        {formatDate(media.available_since)}
-      </TableCell>
-      <TableCell>
-        <Badge variant={getDaysLeftVariant(retention)}>
-          {retention.days_left <= 0
-            ? "Due for deletion"
-            : `${retention.days_left} days`}
-        </Badge>
-      </TableCell>
-      <TableCell>
-        <span className={cn("inline-flex items-center gap-1.5", status.color)}>
-          <status.Icon className="h-4 w-4" />
-          {status.text}
-        </span>
-      </TableCell>
-      <TableCell className="w-12">
-        <MediaRowActions
-          request={request}
-          overseerrUrl={overseerrUrl}
-          isExtended={isExtended}
-          onExtend={onExtend}
-        />
-      </TableCell>
-    </TableRow>
+    <div role="status">
+      <span className="sr-only">Loading requests</span>
+      <Skeleton className="mt-2 h-4 w-64 max-w-full rounded" />
+      <Skeleton className="mt-4 h-10 rounded-md" />
+      <div className="mt-4 space-y-3">
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} className="h-[116px]" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Warning({ children }: { children: ReactNode }) {
+  return (
+    <div
+      role="alert"
+      className="mt-4 flex items-start gap-2 rounded-lg border border-yellow-700/50 bg-yellow-900/30 px-4 py-3 text-sm text-yellow-200"
+    >
+      <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden />
+      <span>{children}</span>
+    </div>
+  );
+}
+
+function Notice({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="mt-8 flex flex-col items-center gap-4 rounded-xl border-2 border-dashed border-gray-700 px-4 py-12 text-center">
+      <Film className="h-12 w-12 text-gray-500" aria-hidden />
+      <h2 className="text-lg font-medium text-white">{title}</h2>
+      {children}
+    </div>
   );
 }

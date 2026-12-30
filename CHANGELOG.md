@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-30
+
+### Security
+- **Action required:** the server no longer starts unless `API_SECRET_KEY` is set to a private value. It used to fall back to a default published in this repository, which let anyone forge a login on instances that had not set it. Generate one with `openssl rand -hex 32`. If you were using the default, everyone will have to sign in again.
+- Upgraded all frontend dependencies, fixing 26 known vulnerabilities (3 critical, 11 high).
+- The Docker image builds the frontend with Node 24, replacing Node 20, which no longer gets security fixes.
+
+### Changed
+- Frontend moved to React 19, Vite 8, Tailwind CSS 4, TypeScript 6 and ESLint 10. Tailwind CSS 4 needs Safari 16.4, Chrome 111 or Firefox 128, or newer.
+
+## [0.8.0] - 2026-12-30
+
+### Added
+- Approved requests that are not fully available yet are now listed as "Processing", with episode progress for shows.
+- Search, filters (type, leaving soon, extended, processing, my requests), sorting and pages on the request list. They are kept in the URL.
+- Requester names, and disk space used in total and by requests leaving soon.
+- A warning when some requests could not be checked, instead of silently leaving them out.
+
+### Changed
+- The request list uses expandable cards that fit on phones, replacing the table. Season numbers are badges.
+- The page appears at once with placeholders, replacing the full-screen loading animation.
+- The last known list is served immediately and refreshed in the background, and images are smaller and loaded as needed.
+- Requests that are not approved in Seerr are ignored everywhere. They no longer trigger reminders or deletion, so media whose only request is pending, declined or failed is no longer cleaned up.
+
+### Fixed
+- Seerr's "completed", "failed", "blocklisted" and "deleted" statuses are now recognised.
+- Requesters' email addresses are no longer sent to every signed-in user.
+
 ## [0.7.2] - 2026-12-30
 
 ### Fixed

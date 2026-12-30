@@ -9,6 +9,7 @@ Fixtures are organized by category for better maintainability.
 import os
 
 os.environ["EMAIL_ENABLED"] = "False"
+os.environ["API_SECRET_KEY"] = "test-only-secret-key"
 
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta

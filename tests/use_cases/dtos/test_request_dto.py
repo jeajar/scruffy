@@ -209,3 +209,43 @@ def test_json_serialization_with_seasons():
     json_data = dto.json()
 
     assert json_data["seasons"] == [1, 2, 3]
+
+
+def _seerr_response(status, media_status, requester):
+    return {
+        "id": 1,
+        "type": "tv",
+        "status": status,
+        "createdAt": "2024-01-02T00:00:00.000Z",
+        "requestedBy": requester,
+        "media": {
+            "id": 9,
+            "status": media_status,
+            "externalServiceId": None,
+            "updatedAt": "2024-01-02T00:00:00.000Z",
+        },
+    }
+
+
+def test_newer_seerr_statuses_and_missing_service_id():
+    """Statuses 4-7 are understood, and media may not be in Sonarr yet."""
+    dto = RequestDTO.from_seerr_response(
+        _seerr_response(5, 7, {"id": 1, "displayName": "ann", "plexId": 77})
+    )
+    assert dto.request_status == RequestStatus.COMPLETED
+    assert dto.media_status == MediaStatus.DELETED
+    assert dto.external_service_id is None
+    assert dto.created_at is not None
+    assert (dto.requester_name, dto.requester_plex_id) == ("ann", 77)
+    assert dto.json()["external_service_id"] is None
+    failed = RequestDTO.from_seerr_response(_seerr_response(4, 6, {}))
+    assert failed.request_status == RequestStatus.FAILED
+    assert failed.media_status == MediaStatus.BLOCKLISTED
+
+
+def test_requester_name_never_contains_a_full_email():
+    """Seerr uses the email as display name when there is no username."""
+    dto = RequestDTO.from_seerr_response(
+        _seerr_response(2, 3, {"id": 1, "displayName": "ann@example.com"})
+    )
+    assert dto.requester_name == "ann"

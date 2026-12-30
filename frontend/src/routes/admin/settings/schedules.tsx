@@ -217,7 +217,7 @@ function SchedulesPage() {
             </div>
           ) : (
             <div className="overflow-x-auto -mx-4 sm:mx-0">
-              <div className="overflow-hidden shadow ring-1 ring-gray-700 sm:rounded-lg">
+              <div className="overflow-hidden shadow-sm ring-1 ring-gray-700 sm:rounded-lg">
                 <Table className="min-w-[500px]">
                   <TableHeader className="bg-scruffy-dark">
                     <TableRow className="border-gray-700">

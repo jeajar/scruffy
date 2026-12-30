@@ -2,18 +2,24 @@
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from datetime import datetime
 
 from scruffy.domain.services.retention_calculator import RetentionCalculator
 from scruffy.domain.value_objects.media_status import MediaStatus
 from scruffy.use_cases.dtos.media_check_result_dto import (
     MediaCheckResultDTO,
+    ProcessingRequestDTO,
+    RequestListDTO,
     RetentionResultDTO,
 )
+from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
+from scruffy.use_cases.dtos.request_dto import RequestDTO
 from scruffy.use_cases.interfaces.extension_repository_interface import (
     ExtensionRepositoryInterface,
 )
 from scruffy.use_cases.interfaces.media_repository_interface import (
+    MediaNotFoundError,
     MediaRepositoryInterface,
 )
 from scruffy.use_cases.interfaces.notification_service_interface import (
@@ -28,6 +34,34 @@ from scruffy.use_cases.interfaces.request_repository_interface import (
 from scruffy.use_cases.mappers import map_media_dto_to_entity, map_request_dto_to_entity
 
 logger = logging.getLogger(__name__)
+
+_AVAILABLE_STATUSES = frozenset(
+    {MediaStatus.PARTIALLY_AVAILABLE, MediaStatus.AVAILABLE}
+)
+_PROCESSING_STATUSES = frozenset(
+    {MediaStatus.UNKNOWN, MediaStatus.PENDING, MediaStatus.PROCESSING}
+)
+
+
+@dataclass(frozen=True)
+class _LookedUp:
+    available: list[tuple[RequestDTO, MediaInfoDTO]]
+    incomplete: list[ProcessingRequestDTO]
+    failures: list[dict]
+
+
+def _lookup_failure(dto: RequestDTO, error: BaseException) -> dict:
+    logger.error(
+        "Failed to look up media",
+        extra={"request_id": dto.request_id, "error": str(error)},
+    )
+    return {
+        "request_id": dto.request_id,
+        "email": dto.user_email,
+        "title": f"request {dto.request_id}",
+        "action": "lookup",
+        "error": str(error),
+    }
 
 
 class CheckMediaRequestsUseCase:
@@ -60,8 +94,92 @@ class CheckMediaRequestsUseCase:
         failures list is given, appended to it.
         """
         logger.info("Checking media requests with retention info")
-        request_dtos = await self.request_repository.get_requests()
+        looked_up = await self._look_up(await self._approved(_AVAILABLE_STATUSES))
+        if failures is not None:
+            failures.extend(looked_up.failures)
+        return await self._evaluate(looked_up.available, retention_calculator)
 
+    async def list_requests(
+        self, retention_calculator: RetentionCalculator
+    ) -> RequestListDTO:
+        """List every approved request, including those still processing.
+
+        Processing requests are returned apart from the rest, so nothing that
+        acts on retention can pick them up.
+        """
+        requests = await self._approved(_AVAILABLE_STATUSES | _PROCESSING_STATUSES)
+        waiting = [r for r in requests if r.media_status in _PROCESSING_STATUSES]
+        looked_up, described = await asyncio.gather(
+            self._look_up(
+                [r for r in requests if r.media_status in _AVAILABLE_STATUSES]
+            ),
+            asyncio.gather(
+                *[self._describe(r) for r in waiting], return_exceptions=True
+            ),
+        )
+        processing = list(looked_up.incomplete)
+        failures = list(looked_up.failures)
+        for dto, outcome in zip(waiting, described, strict=True):
+            if isinstance(outcome, BaseException):
+                failures.append(_lookup_failure(dto, outcome))
+            else:
+                processing.append(ProcessingRequestDTO(dto, outcome))
+        return RequestListDTO(
+            tracked=await self._evaluate(looked_up.available, retention_calculator),
+            processing=processing,
+            failures=failures,
+        )
+
+    async def _approved(self, statuses: frozenset[MediaStatus]) -> list[RequestDTO]:
+        """Approved requests whose media has one of the given statuses."""
+        return [
+            dto
+            for dto in await self.request_repository.get_requests()
+            if dto.media_status in statuses
+            and map_request_dto_to_entity(dto).is_approved
+        ]
+
+    async def _get_media(self, dto: RequestDTO) -> MediaInfoDTO:
+        if dto.external_service_id is None:
+            raise MediaNotFoundError("Not in the media manager")
+        return await self.media_repository.get_media(
+            dto.external_service_id,
+            map_request_dto_to_entity(dto).media_type,
+            dto.seasons,
+        )
+
+    async def _describe(self, dto: RequestDTO) -> MediaInfoDTO:
+        """Media details for a request that may not be in the media manager yet."""
+        try:
+            return await self._get_media(dto)
+        except MediaNotFoundError:
+            if dto.tmdb_id is None:
+                raise
+            return await self.request_repository.get_media_details(
+                dto.tmdb_id, map_request_dto_to_entity(dto).media_type, dto.seasons
+            )
+
+    async def _look_up(self, dtos: list[RequestDTO]) -> "_LookedUp":
+        """Fetch media for each request, sorting out incomplete and failed ones."""
+        result = _LookedUp([], [], [])
+        outcomes = await asyncio.gather(
+            *[self._get_media(dto) for dto in dtos], return_exceptions=True
+        )
+        for dto, outcome in zip(dtos, outcomes, strict=True):
+            if isinstance(outcome, BaseException):
+                result.failures.append(_lookup_failure(dto, outcome))
+            elif map_media_dto_to_entity(outcome).is_available():
+                result.available.append((dto, outcome))
+            else:
+                result.incomplete.append(ProcessingRequestDTO(dto, outcome))
+        return result
+
+    async def _evaluate(
+        self,
+        available: list[tuple[RequestDTO, MediaInfoDTO]],
+        retention_calculator: RetentionCalculator,
+    ) -> list[MediaCheckResultDTO]:
+        """Apply the retention rules to requests with available media."""
         # Extensions, and extension_days for the retention calculation
         extended: dict[int, datetime] = {}
         extension_days = 0
@@ -71,59 +189,11 @@ class CheckMediaRequestsUseCase:
                 asyncio.to_thread(self.extension_repository.get_extension_days),
             )
 
-        # Convert DTOs to entities for business logic
-        requests = [map_request_dto_to_entity(dto) for dto in request_dtos]
-
-        # Filter to only available or partially available requests
-        to_check = [
-            req
-            for req in requests
-            if req.media_status
-            in [MediaStatus.PARTIALLY_AVAILABLE, MediaStatus.AVAILABLE]
-        ]
-        logger.debug(
-            "Filtered requests for retention check",
-            extra={"to_check": len(to_check)},
-        )
-
-        coros = [
-            self.media_repository.get_media(
-                req.external_service_id, req.media_type, req.seasons
-            )
-            for req in to_check
-        ]
-        gathered = await asyncio.gather(*coros, return_exceptions=True)
-
-        available = []
-        for req, outcome in zip(to_check, gathered, strict=True):
-            if isinstance(outcome, BaseException):
-                logger.error(
-                    "Failed to process media for retention",
-                    extra={
-                        "request_id": req.request_id,
-                        "error": str(outcome),
-                    },
-                )
-                if failures is not None:
-                    failures.append(
-                        {
-                            "request_id": req.request_id,
-                            "email": req.user_email,
-                            "title": f"request {req.request_id}",
-                            "action": "lookup",
-                            "error": str(outcome),
-                        }
-                    )
-                continue
-            media = map_media_dto_to_entity(outcome)
-            if media.is_available():
-                available.append((req, outcome, media))
-
         sent_at: dict[int, datetime] = {}
         if self.reminder_repository is not None and available:
             sent_at = await asyncio.to_thread(
                 self.reminder_repository.get_reminder_dates,
-                [req.request_id for req, _, _ in available],
+                [req.request_id for req, _ in available],
             )
 
         # Deletion waits for a reminder only if one can be sent and recorded
@@ -132,10 +202,10 @@ class CheckMediaRequestsUseCase:
             and self.notification_service is not None
             and await asyncio.to_thread(self.notification_service.is_enabled)
         )
-        dtos_by_id = {dto.request_id: dto for dto in request_dtos}
 
         final_result = []
-        for req, media_dto, media in available:
+        for req, media_dto in available:
+            media = map_media_dto_to_entity(media_dto)
             is_extended = req.request_id in extended
             retention = retention_calculator.evaluate(
                 media,
@@ -156,7 +226,7 @@ class CheckMediaRequestsUseCase:
             )
             final_result.append(
                 MediaCheckResultDTO(
-                    request=dtos_by_id[req.request_id],
+                    request=req,
                     media=media_dto,
                     retention=RetentionResultDTO(
                         remind=retention.remind,

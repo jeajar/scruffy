@@ -8,10 +8,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { MediaPoster, MediaSeasons, MediaTypeBadge } from "@/components/media";
-import { Badge } from "@/components/ui/badge";
+import { MediaPoster, MediaSeasons, RetentionBadge } from "@/components/media";
 import { requestExtend, type MediaItem } from "@/lib/api";
-import { formatDate } from "@/lib/utils";
+import { dateInDays } from "@/lib/utils";
 
 interface RequestExtensionModalProps {
   requestId: number;
@@ -19,12 +18,6 @@ interface RequestExtensionModalProps {
   extensionDays: number;
   onClose: () => void;
   onSuccess: () => void;
-}
-
-function dateInDays(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return formatDate(date.toISOString());
 }
 
 export function RequestExtensionModal({
@@ -46,15 +39,22 @@ export function RequestExtensionModal({
     },
   });
 
+  const blocked =
+    item &&
+    (!item.retention
+      ? "This request is still processing, so it has no deletion date yet."
+      : item.retention.extended
+        ? "This request has already been extended."
+        : undefined);
+
   return (
     <Dialog open onOpenChange={() => !isLoading && onClose()}>
       <DialogContent showClose={!isLoading}>
         <DialogHeader>
-          <DialogTitle>Request Extension</DialogTitle>
+          <DialogTitle>Extend request</DialogTitle>
           <DialogDescription>
-            {item
-              ? "Request more time for this media. Scruffy will hold off on deletion."
-              : "Request extension for this media."}
+            Keep this for {extensionDays} more days. A request can only be
+            extended once.
           </DialogDescription>
         </DialogHeader>
 
@@ -66,21 +66,20 @@ export function RequestExtensionModal({
                 {item.media.title}
               </div>
               <MediaSeasons seasons={item.media.seasons} />
-              <div className="flex items-center gap-2 mt-1">
-                <MediaTypeBadge type={item.request.type} />
-                <Badge
-                  variant={item.retention.days_left <= 0 ? "danger" : "warning"}
-                >
-                  {item.retention.days_left <= 0
-                    ? "Due for deletion"
-                    : `${item.retention.days_left} days left`}
-                </Badge>
+              <div className="mt-2">
+                <RetentionBadge retention={item.retention} />
               </div>
               <div className="mt-2 text-sm text-gray-400">
-                After extension: new deletion date{" "}
-                <span className="font-medium text-green-400">
-                  {dateInDays(item.retention.days_left + extensionDays)}
-                </span>
+                {blocked ?? (
+                  <>
+                    New deletion date:{" "}
+                    <span className="font-medium text-green-400">
+                      {dateInDays(
+                        (item.retention?.days_left ?? 0) + extensionDays
+                      )}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -104,16 +103,16 @@ export function RequestExtensionModal({
           <Button
             variant="plex"
             onClick={() => mutate()}
-            disabled={isLoading}
+            disabled={isLoading || !!blocked}
             className="min-w-[100px]"
           >
             {isLoading ? (
               <span className="flex items-center justify-center gap-2">
                 <span className="plex-spinner h-4 w-4" />
-                Requesting...
+                Extending...
               </span>
             ) : (
-              "OK"
+              "Extend"
             )}
           </Button>
         </DialogFooter>

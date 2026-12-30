@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import { ChevronDown, ChevronRight, ListChecks, RefreshCw } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { useJobRuns } from "@/hooks/useJobRuns";
@@ -136,13 +136,9 @@ function JobsPage() {
     setExpandedId(null);
   };
 
-  useEffect(() => {
-    const totalPages =
-      pageSize === null ? 1 : Math.max(1, Math.ceil(total / pageSize));
-    if (page > totalPages) {
-      setPage(totalPages);
-    }
-  }, [page, pageSize, total]);
+  const totalPages =
+    pageSize === null ? 1 : Math.max(1, Math.ceil(total / pageSize));
+  if (page > totalPages) setPage(totalPages);
 
   return (
     <Layout>

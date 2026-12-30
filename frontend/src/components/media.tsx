@@ -13,39 +13,52 @@ export function MediaPoster({
   if (media.poster) {
     return (
       <img
-        className={cn("flex-shrink-0 rounded object-cover", className)}
+        className={cn("shrink-0 rounded-md object-cover", className)}
         src={media.poster}
-        alt={media.title}
+        alt=""
+        loading="lazy"
+        decoding="async"
       />
     );
   }
   const Icon = request.type === "movie" ? Film : Tv;
   return (
-    <div
+    <span
       className={cn(
-        "flex flex-shrink-0 items-center justify-center rounded bg-gray-700",
+        "flex shrink-0 items-center justify-center rounded-md bg-gray-700",
         className
       )}
     >
       <Icon className="h-6 w-6 text-gray-500" />
-    </div>
+    </span>
   );
 }
 
 export function MediaSeasons({ seasons }: { seasons: number[] | null }) {
   if (!seasons?.length) return null;
   return (
-    <div className="text-sm text-gray-400">
-      {seasons.length === 1 ? "Season:" : "Seasons:"} {seasons.join(", ")}
-    </div>
+    <span className="flex flex-wrap items-center gap-1.5 text-sm text-gray-300">
+      {seasons.length === 1 ? "Season" : "Seasons"}
+      {seasons.map((season) => (
+        <Badge key={season} variant="secondary" className="px-2">
+          {season === 0 ? "Specials" : season}
+        </Badge>
+      ))}
+    </span>
   );
 }
 
-export function MediaTypeBadge({ type }: { type: string }) {
-  const isMovie = type === "movie";
+export function RetentionBadge({
+  retention,
+}: {
+  retention: MediaItem["retention"];
+}) {
+  if (!retention) return <Badge variant="processing">Processing</Badge>;
+  const { days_left, remind } = retention;
+  if (days_left <= 0) return <Badge variant="danger">Due for deletion</Badge>;
   return (
-    <Badge variant={isMovie ? "movie" : "tv"}>
-      {isMovie ? "Movie" : "TV Show"}
+    <Badge variant={remind ? "warning" : "safe"}>
+      {days_left} {days_left === 1 ? "day" : "days"} left
     </Badge>
   );
 }

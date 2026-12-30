@@ -37,6 +37,8 @@ Seerr (the request-management app Scruffy talks to; it picked up the same API af
 
 For local development, create a `.env` file in the project root. A `.env.example` template is provided for reference.
 
+Set `API_SECRET_KEY` before starting the server, for example with `openssl rand -hex 32`. It also has no default with Docker Compose.
+
 **Important:** The `.env` file is gitignored and should never be committed. Always use `.env.example` as a template.
 
 #### Using `uv` with Environment Variables
@@ -183,7 +185,7 @@ docker pull ghcr.io/<owner>/<repo>/scruffy:latest
 | `SMTP_FROM_EMAIL` | `scruffy@example.com` | Sender email address (fallback) | If email enabled |
 | `SMTP_SSL_TLS` | `True` | Use SSL/TLS for SMTP connection (fallback) | No |
 | `SMTP_STARTTLS` | `False` | Use STARTTLS for SMTP connection (fallback) | No |
-| `API_SECRET_KEY` | `change-me-in-production` | Secret key for session signing (use a strong value in production) | No |
+| `API_SECRET_KEY` | None | Private key that signs login sessions. The server does not start without it. Generate one with `openssl rand -hex 32`. Changing it signs everyone out. | Yes |
 | `CORS_ORIGINS` | `["http://localhost:5173","http://localhost:3000"]` | Allowed origins for CORS (JSON array) | No |
 | `LOG_LEVEL` | `INFO` | Application logging level (DEBUG, INFO, WARNING, ERROR) | No |
 | `LOG_FILE` | `None` | Path to log file (enables file logging with rotation) | No |

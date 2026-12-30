@@ -44,6 +44,8 @@ class DeleteMediaUseCase:
 
     async def execute(self, request: MediaRequest, media: Media) -> bool:
         """Delete media, then notify. Returns False if only the notice failed."""
+        if request.external_service_id is None:
+            raise ValueError("Request has no media to delete")
         return await self._delete(
             PendingDeletionDTO(
                 request_id=request.request_id,

@@ -19,7 +19,7 @@ services:
       - SMTP_PASSWORD=${SMTP_PASSWORD}
       - SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL}
       - APP_BASE_URL=http://localhost:3000
-      - API_SECRET_KEY=${API_SECRET_KEY:-change-me-in-production}
+      - API_SECRET_KEY=${API_SECRET_KEY:?set it to the output of openssl rand -hex 32}
       - TZ=America/New_York
       - DATA_DIR=/data
     volumes:

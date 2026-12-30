@@ -19,3 +19,6 @@ class MediaInfoDTO:
     seasons: list[int]
     size_on_disk: int
     title: str
+    backdrop: str = ""
+    episodes_available: int = 0
+    episodes_total: int = 0

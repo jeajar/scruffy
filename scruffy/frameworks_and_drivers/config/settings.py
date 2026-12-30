@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     api_host: str = "0.0.0.0"
     api_port: int = 3000
     api_workers: int = 1  # Note: workers > 1 runs scheduler per worker (duplicate jobs)
-    api_secret_key: str = "change-me-in-production"  # For session signing
+    api_secret_key: str = ""  # Signs sessions; the API refuses to start without it
 
     # CORS settings for frontend
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:3000"]

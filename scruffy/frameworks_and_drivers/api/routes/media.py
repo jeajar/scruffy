@@ -1,15 +1,19 @@
 """Media listing routes."""
 
+import asyncio
 import logging
 import time
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 
 from fastapi import APIRouter, HTTPException
 
-from scruffy.frameworks_and_drivers.api.auth import AuthenticatedUser
+from scruffy.frameworks_and_drivers.api.auth import AuthenticatedUser, PlexUser
 from scruffy.frameworks_and_drivers.api.dependencies import ContainerDep
 from scruffy.frameworks_and_drivers.database.settings_store import read_settings
+from scruffy.frameworks_and_drivers.di.container import Container
+from scruffy.use_cases.dtos.media_check_result_dto import RetentionResultDTO
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
+from scruffy.use_cases.dtos.request_dto import RequestDTO
 
 logger = logging.getLogger(__name__)
 
@@ -34,83 +38,136 @@ def media_info_to_dict(media: MediaInfoDTO) -> dict:
     }
 
 
-# In-memory cache for GET /api/media (short TTL to reduce load on Seerr/Radarr/Sonarr)
-_MEDIA_LIST_CACHE_TTL_SECONDS = 60
-_media_list_cache: dict | None = None
-_media_list_cache_expires_at: float = 0
+def _list_item(
+    request: RequestDTO, media: MediaInfoDTO, retention: RetentionResultDTO | None
+) -> dict:
+    """Shape one request for the list. Retention is None while processing."""
+    return {
+        "request": {
+            "id": request.request_id,
+            "type": request.type,
+            "tmdb_id": request.tmdb_id,
+            "requester": request.requester_name,
+            "requested_at": (
+                request.created_at.isoformat() if request.created_at else None
+            ),
+        },
+        "media": {
+            **media_info_to_dict(media),
+            "backdrop": media.backdrop,
+            "episodes_available": media.episodes_available,
+            "episodes_total": media.episodes_total,
+        },
+        "retention": asdict(retention) if retention else None,
+    }
+
+
+@dataclass(frozen=True)
+class _Snapshot:
+    items: list[tuple[RequestDTO, dict]]
+    failed_lookups: int
+    fresh_until: float
+
+
+# Building the list takes a call per request, so the last one is served right
+# away and refreshed in the background once it is older than this.
+_FRESH_SECONDS = 60
+_snapshot: _Snapshot | None = None
+_refresh: asyncio.Task[_Snapshot] | None = None
 
 
 def invalidate_media_list_cache() -> None:
-    """Invalidate the media list cache. Call after mutations (e.g. delete) or in tests."""
-    global _media_list_cache, _media_list_cache_expires_at
-    _media_list_cache = None
-    _media_list_cache_expires_at = 0
+    """Forget the list, including a refresh that started before this change."""
+    global _snapshot, _refresh
+    _snapshot = None
+    _refresh = None
+
+
+async def _build(container: Container) -> _Snapshot:
+    listed = await container.check_media_requests_use_case.list_requests(
+        container.retention_calculator
+    )
+    # Soonest deletion first, then whatever is still processing
+    tracked = sorted(listed.tracked, key=lambda r: r.retention.days_left)
+    return _Snapshot(
+        items=[
+            *(
+                (r.request, _list_item(r.request, r.media, r.retention))
+                for r in tracked
+            ),
+            *(
+                (r.request, _list_item(r.request, r.media, None))
+                for r in listed.processing
+            ),
+        ],
+        failed_lookups=len(listed.failures),
+        fresh_until=time.monotonic() + _FRESH_SECONDS,
+    )
+
+
+async def _load(container: Container) -> _Snapshot:
+    """Build the list and keep it, unless it was invalidated meanwhile."""
+    global _snapshot, _refresh
+    task = asyncio.current_task()
+    snapshot = None
+    try:
+        snapshot = await _build(container)
+        return snapshot
+    except Exception as e:
+        logger.error("Failed to fetch media list", extra={"error": str(e)})
+        raise
+    finally:
+        if _refresh is task:
+            # A failure drops the old list too, so it can't be served forever
+            _snapshot = snapshot
+            _refresh = None
+
+
+async def _get_snapshot(container: Container) -> tuple[_Snapshot, bool]:
+    """The current list, and whether a newer one is on its way."""
+    global _refresh
+    snapshot = _snapshot
+    if snapshot and time.monotonic() < snapshot.fresh_until:
+        return snapshot, False
+    if _refresh is None:
+        _refresh = asyncio.create_task(_load(container))
+        # Nobody may be waiting for it; _load already logged any error
+        _refresh.add_done_callback(lambda t: t.cancelled() or t.exception())
+    if snapshot:
+        return snapshot, True
+    # Shielded: others may be waiting for the same task
+    return await asyncio.shield(_refresh), False
+
+
+def _is_mine(request: RequestDTO, user: PlexUser) -> bool:
+    if request.requester_plex_id:
+        return request.requester_plex_id == user.id
+    return bool(user.email) and (request.user_email or "").lower() == user.email.lower()
 
 
 @router.get("/api/media")
-async def get_media_list(
-    container: ContainerDep,
-    user: AuthenticatedUser,
-):
+async def get_media_list(container: ContainerDep, user: AuthenticatedUser):
     """
-    Get list of media requests with retention information.
+    List approved requests with their retention, or null while processing.
 
-    Returns JSON list of all available media with days until deletion.
+    May return a slightly old list with `refreshing` set; ask again shortly.
     Requires authentication via Seerr session.
     """
-    global _media_list_cache, _media_list_cache_expires_at
-
-    now = time.monotonic()
-    if _media_list_cache is not None and now < _media_list_cache_expires_at:
-        logger.debug("Returning cached media list")
-        return _media_list_cache
-
-    logger.info(
-        "Fetching media list",
-        extra={"user_id": user.id, "username": user.username},
-    )
-
     try:
-        results = await container.check_media_requests_use_case.execute_with_retention(
-            container.retention_calculator
-        )
-
-        # Sort by days_left ascending (soonest deletion first)
-        results_sorted = sorted(results, key=lambda r: r.retention.days_left)
-
-        # Convert to JSON-serializable format
-        media_list = []
-        for result in results_sorted:
-            request_json = result.request.json()
-            request_json["id"] = request_json["request_id"]  # Frontend alias
-            request_json["extended"] = result.retention.extended
-            media_list.append(
-                {
-                    "request": request_json,
-                    "media": media_info_to_dict(result.media),
-                    "retention": asdict(result.retention),
-                }
-            )
-
-        current = read_settings()
-        seerr_url = current.seerr_url
-        response = {
-            "media": media_list,
-            "count": len(media_list),
-            # NOTE: JSON key stays "overseerr_url" for frontend API compatibility.
-            "overseerr_url": seerr_url.rstrip("/") if seerr_url else None,
-            "extension_days": current.extension_days,
-        }
-        _media_list_cache = response
-        _media_list_cache_expires_at = now + _MEDIA_LIST_CACHE_TTL_SECONDS
-
-        logger.info(
-            "Media list retrieved",
-            extra={"count": len(media_list), "user_id": user.id},
-        )
-
-        return response
-
+        snapshot, refreshing = await _get_snapshot(container)
     except Exception as e:
-        logger.error("Failed to fetch media list", extra={"error": str(e)})
-        raise HTTPException(status_code=500, detail="Failed to fetch media list")
+        raise HTTPException(status_code=500, detail="Failed to fetch media list") from e
+
+    current = read_settings()
+    return {
+        "media": [
+            {**item, "mine": _is_mine(request, user)}
+            for request, item in snapshot.items
+        ],
+        "count": len(snapshot.items),
+        "failed_lookups": snapshot.failed_lookups,
+        "refreshing": refreshing,
+        # NOTE: JSON key stays "overseerr_url" for frontend API compatibility.
+        "overseerr_url": current.seerr_url.rstrip("/") if current.seerr_url else None,
+        "extension_days": current.extension_days,
+    }

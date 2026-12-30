@@ -68,8 +68,21 @@ async def lifespan(app: FastAPI):
     await app.state.container.aclose()
 
 
+def _require_secret_key() -> None:
+    """Refuse to run with a key anyone could use to forge a session."""
+    # The second value was the public default until 0.8.1
+    if settings.api_secret_key.strip() in ("", "change-me-in-production"):
+        raise RuntimeError(
+            "API_SECRET_KEY is not set to a private value. Without one, anyone can "
+            "forge a login. Generate one with `openssl rand -hex 32`, set it in the "
+            "environment or .env, and restart."
+        )
+
+
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
+    _require_secret_key()
+
     # Configure logging
     configure_logging(
         level=settings.log_level,

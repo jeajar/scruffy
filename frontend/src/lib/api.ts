@@ -60,39 +60,42 @@ export interface CheckPinResponse {
 export interface MediaItem {
   request: {
     id: number;
-    request_id: number;
-    type: string;
-    media_id: number;
-    tmdb_id?: number | null;
-    requested_by?: string;
-    requested_at?: string;
-    status: string;
-    extended?: boolean;
+    type: "movie" | "tv";
+    tmdb_id: number | null;
+    requester: string | null;
+    requested_at: string | null;
   };
   media: {
     id: number;
     title: string;
     poster: string | null;
+    backdrop: string | null;
     seasons: number[] | null;
     size_on_disk: number | null;
     available_since: string | null;
     available: boolean;
+    episodes_available: number;
+    episodes_total: number;
   };
+  /** Null while the request is still processing. */
   retention: {
     days_left: number;
     delete: boolean;
     remind: boolean;
-    extended?: boolean;
-    deletion_date?: string;
-    reminder_sent?: boolean;
-  };
+    extended: boolean;
+    reminder_sent: boolean;
+  } | null;
+  mine: boolean;
 }
 
 export interface MediaListResponse {
   media: MediaItem[];
   count: number;
-  overseerr_url?: string | null;
-  extension_days?: number;
+  failed_lookups: number;
+  /** The server is preparing a newer list. */
+  refreshing: boolean;
+  overseerr_url: string | null;
+  extension_days: number;
 }
 
 export const getAuthStatus = () =>

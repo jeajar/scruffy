@@ -1,5 +1,7 @@
 from abc import ABC, abstractmethod
 
+from scruffy.domain.value_objects.media_type import MediaType
+from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 from scruffy.use_cases.dtos.request_dto import RequestDTO
 
 
@@ -14,6 +16,13 @@ class RequestRepositoryInterface(ABC):
     @abstractmethod
     async def get_requests(self) -> list[RequestDTO]:
         """Get all media requests. Filtering by status happens in the use case layer."""
+        pass
+
+    @abstractmethod
+    async def get_media_details(
+        self, tmdb_id: int, media_type: MediaType, seasons: list[int]
+    ) -> MediaInfoDTO:
+        """Describe media the media manager does not have yet."""
         pass
 
     @abstractmethod
