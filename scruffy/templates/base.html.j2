@@ -94,7 +94,7 @@
           <tr>
             <td style="padding:16px 4px 0;color:#9ca3af;font-size:13px;line-height:20px;">
               {% block reason %}
-              <p style="margin:0 0 12px;">You're getting this because you requested it.{% if available_since %} It has been available since {{ available_since }}.{% endif %}</p>
+              <p style="margin:0 0 12px;">You're getting this because you requested it.{% if available_since %} It has been available since {{ available_since }}.{% endif %} <a href="{{ preferences_url }}" style="color:#d1d5db;">Choose which emails you get</a>.</p>
               {% endblock %}
               <p style="margin:0;font-style:italic;">"{{ quote }}"</p>
               <p style="margin:0;">- Scruffy, the Janitor</p>

@@ -5,11 +5,15 @@ import logging
 
 from scruffy.domain.entities.media import Media
 from scruffy.domain.entities.media_request import MediaRequest
+from scruffy.domain.value_objects.email_kind import EmailKind
 from scruffy.domain.value_objects.request_status import RequestStatus
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 from scruffy.use_cases.dtos.pending_deletion_dto import PendingDeletionDTO
 from scruffy.use_cases.interfaces.deletion_log_repository_interface import (
     DeletionLogRepositoryInterface,
+)
+from scruffy.use_cases.interfaces.email_opt_out_repository_interface import (
+    EmailOptOutRepositoryInterface,
 )
 from scruffy.use_cases.interfaces.media_repository_interface import (
     MediaNotFoundError,
@@ -38,6 +42,7 @@ class DeleteMediaUseCase:
         notification_service: NotificationServiceInterface,
         pending_repository: PendingDeletionRepositoryInterface,
         deletion_log: DeletionLogRepositoryInterface,
+        email_opt_outs: EmailOptOutRepositoryInterface,
     ):
         """Initialize with required dependencies."""
         self.media_repository = media_repository
@@ -45,6 +50,7 @@ class DeleteMediaUseCase:
         self.notification_service = notification_service
         self.pending_repository = pending_repository
         self.deletion_log = deletion_log
+        self.email_opt_outs = email_opt_outs
         logger.debug("Initialized DeleteMediaUseCase")
 
     async def execute(self, request: MediaRequest, media: Media) -> bool:
@@ -61,6 +67,7 @@ class DeleteMediaUseCase:
                 title=media.title,
                 poster=media.poster,
                 tmdb_id=request.tmdb_id,
+                user_id=request.user_id,
             )
         )
 
@@ -119,6 +126,10 @@ class DeleteMediaUseCase:
         if not pending.user_email:
             return True
         try:
+            if pending.user_id in await asyncio.to_thread(
+                self.email_opt_outs.opted_out, EmailKind.DELETION
+            ):
+                return True
             await self.notification_service.send_deletion_notice(
                 pending.user_email,
                 MediaInfoDTO(

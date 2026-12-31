@@ -41,7 +41,7 @@ def make(mock_notification_service):
             ),
             retention_calculator=Mock(),
             user_repository=Mock(list_users=AsyncMock(return_value=USERS)),
-            opt_out_repository=Mock(opted_out=Mock(return_value=set(opted_out))),
+            email_opt_outs=Mock(opted_out=Mock(return_value=set(opted_out))),
             deletion_log=Mock(list_between=Mock(return_value=list(deleted))),
             job_run_repository=Mock(
                 list_runs=Mock(return_value=(list(runs), len(runs)))

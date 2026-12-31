@@ -1,4 +1,4 @@
-"""Tests for the digest stores."""
+"""Tests for the deletion log store."""
 
 from datetime import UTC, datetime, timedelta, timezone
 
@@ -6,10 +6,7 @@ from sqlmodel import Session
 
 from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.frameworks_and_drivers.database.digest_models import DeletionLogModel
-from scruffy.frameworks_and_drivers.database.digest_stores import (
-    DeletionLogStore,
-    DigestOptOutStore,
-)
+from scruffy.frameworks_and_drivers.database.digest_stores import DeletionLogStore
 from scruffy.use_cases.dtos.pending_deletion_dto import PendingDeletionDTO
 
 
@@ -57,16 +54,3 @@ def test_list_between_includes_start_not_end(in_memory_engine):
     )
 
     assert [entry.deletion.request_id for entry in found] == [1, 0]
-
-
-def test_opting_out_and_back_in(in_memory_engine):
-    store = DigestOptOutStore(in_memory_engine)
-    assert store.opted_out() == set()
-
-    store.set_subscribed(5, False)
-    store.set_subscribed(5, False)
-    assert store.opted_out() == {5}
-
-    store.set_subscribed(5, True)
-    store.set_subscribed(5, True)
-    assert store.opted_out() == set()

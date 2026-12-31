@@ -37,5 +37,5 @@ A periodic email listing, library-wide, the media expected to be deleted before 
 _Avoid_: Summary, mass email, newsletter
 
 **Subscriber**:
-A person with access to the library who receives the digest. Everyone is one until they unsubscribe; reminders and deletion notices are not affected.
+A person with access to the library who receives the digest. Everyone is one until they unsubscribe, which leaves their other emails alone.
 _Avoid_: Recipient, user

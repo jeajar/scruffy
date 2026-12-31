@@ -17,3 +17,4 @@ class PendingDeletionDTO:
     title: str
     poster: str
     tmdb_id: int | None = None  # absent from rows written before 0.9.1
+    user_id: int | None = None  # absent from rows written before 0.10.0

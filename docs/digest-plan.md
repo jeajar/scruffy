@@ -10,7 +10,9 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 | Content | Library-wide, one email with two sections: leaving, then deleted. The reader's own requests are marked "Your request". No requester names. |
 | Subscribers | Every Seerr user with an email address, until they unsubscribe. |
 | Schedule | One cron schedule, like the other jobs. Presets: every Monday at 8:00, the 1st of the month at 8:00. Custom stays available. |
-| Unsubscribing | Affects the digest only. Reminders continue, because deletion waits for them. |
+| Unsubscribing | The link in a digest affects the digest only. |
+| Other emails | Reminders and deletion notices can be turned off in `/settings` only, since missing a reminder has consequences. |
+| Without reminders | Deletion no longer waits for one: media goes when its retention period ends, as for people without an address. A date already announced by a reminder, or gained by an extension, still holds. |
 | Unsubscribe link | Signed, no login, no expiry. Opens a page with a confirm button. One-click headers for mail apps. |
 | Subscribing again | `/settings` for signed-in users. The unsubscribe page also offers it, for people without Plex. |
 | Empty | No email if both sections are empty. An empty section is left out. |
@@ -58,7 +60,8 @@ Examples, with a digest every Monday at 8:00:
 
 - `UserRepositoryInterface.list_users() -> list[UserDTO]` (`id`, `email`), implemented by `SeerrGateway`. Move the paging loop repeated in `user_imported_by_plex_id` and `get_user_by_plex_id` into one helper that all three use, keeping their current error behaviour.
 - Skip addresses without an `@`. If Seerr returns users but none has an email field, fail with "the Seerr API key cannot read user emails"; Seerr hides them from keys that cannot manage users.
-- `DigestOptOutRepositoryInterface`: `opted_out() -> set[int]` and `set_subscribed(user_id, subscribed)`. Table `digestoptoutmodel`, keyed by Seerr user ID.
+- `EmailOptOutRepositoryInterface`: `opted_out(kind) -> set[int]` and `set_subscribed(user_id, kind, subscribed)`. Table `emailoptoutmodel`, keyed by Seerr user ID and kind: `reminder`, `deletion` or `digest`.
+- `RetentionCalculator.evaluate` gains `notice_waived`, for people who turned reminders off.
 
 ### 3. `SendDigestUseCase`
 
@@ -80,15 +83,16 @@ Examples, with a digest every Monday at 8:00:
 ### 5. Unsubscribe
 
 - Move `_sign_data` and `_verify_signature` out of `api/auth.py` so the email client can use them. Token: `<user_id>.<HMAC of "digest:<user_id>">`.
-- `GET` and `PUT /api/digest/subscription`: accept a token, or a session. The session maps to a Seerr user through `get_user_by_plex_id`.
+- `GET` and `PUT /api/digest/subscription`: for the link in a digest, token only.
+- `GET` and `PATCH /api/email-preferences`: session only. The session maps to a Seerr user through `get_user_by_plex_id`.
 - `POST /unsubscribe?token=`: one-click, token only. `GET` on the same path serves the web page, which must never change anything because mail scanners open links.
 - Headers: `List-Unsubscribe: <https://.../unsubscribe?token=...>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. Only sent when `APP_BASE_URL` is https, which one-click requires.
 
 ### 6. Email
 
-- Turn the content, preview line and "why you got this" parts of `base.html.j2` and `base.txt.j2` into blocks. `digest.html.j2` and `digest.txt.j2` override them. Reminder and deletion emails must render exactly as before.
+- Turn the content, preview line and "why you got this" parts of `base.html.j2` and `base.txt.j2` into blocks. `digest.html.j2` and `digest.txt.j2` override them. Reminder and deletion emails only gain a link to the email preferences.
 - Subject: "Scruffy's digest: 3 leaving, 5 deleted", leaving out an empty section.
-- Footer: why the reader gets it, the unsubscribe link, and that reminders are separate.
+- Footer: why the reader gets it, the unsubscribe link, and that other emails are separate.
 
 ### 7. Tests
 
@@ -105,7 +109,7 @@ Examples, with a digest every Monday at 8:00:
 - `JobType` gains `digest`; a third card on the Jobs page. Presets become per job, since hourly makes no sense for a digest.
 - "Run now" confirmation says it emails every subscriber. "Send me a preview" sits next to it, shown once a schedule exists.
 - `describeRun`: "3 leaving · 5 deleted · 12 emails sent", or "Nothing to send".
-- `/settings`: one "Email digest" switch. Linked from the account menu on desktop and from the phone menu.
+- `/settings`: a checkbox each for reminders, deletion notices and the digest, with a warning when reminders are off. Linked from the account menu on desktop and from the phone menu.
 - `/unsubscribe`: confirm, done with "Subscribe again", and invalid link. Works signed out.
 - Tests for `describeRun` and the presets.
 

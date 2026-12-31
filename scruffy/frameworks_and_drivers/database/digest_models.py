@@ -1,4 +1,4 @@
-"""SQLModels for the digest."""
+"""SQLModel for the digest."""
 
 from datetime import datetime
 
@@ -11,9 +11,3 @@ class DeletionLogModel(SQLModel, table=True):
     request_id: int = Field(primary_key=True)
     deleted_at: datetime = Field(index=True)  # UTC
     payload: str  # JSON of PendingDeletionDTO
-
-
-class DigestOptOutModel(SQLModel, table=True):
-    """Someone who unsubscribed from the digest."""
-
-    user_id: int = Field(primary_key=True)  # Seerr user ID

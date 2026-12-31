@@ -121,7 +121,12 @@ class FastMailClient(IEmailClient):
         fastmail = self._get_fastmail()
         if not fastmail:
             return
-        context = {**context, "subject": subject, "quote": SCRUFFY_QUOTES.random()}
+        context = {
+            **context,
+            "subject": subject,
+            "quote": SCRUFFY_QUOTES.random(),
+            "preferences_url": f"{self._app_url()}/settings",
+        }
         await fastmail.send_message(
             MessageSchema(
                 subject=subject,

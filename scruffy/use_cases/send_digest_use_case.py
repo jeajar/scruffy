@@ -6,13 +6,14 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 
 from scruffy.domain.services.retention_calculator import RetentionCalculator
+from scruffy.domain.value_objects.email_kind import EmailKind
 from scruffy.use_cases.check_media_requests_use_case import CheckMediaRequestsUseCase
 from scruffy.use_cases.dtos.digest_dto import DigestDTO, DigestItemDTO, UserDTO
 from scruffy.use_cases.interfaces.deletion_log_repository_interface import (
     DeletionLogRepositoryInterface,
 )
-from scruffy.use_cases.interfaces.digest_opt_out_repository_interface import (
-    DigestOptOutRepositoryInterface,
+from scruffy.use_cases.interfaces.email_opt_out_repository_interface import (
+    EmailOptOutRepositoryInterface,
 )
 from scruffy.use_cases.interfaces.job_run_repository_interface import (
     JobRunRepositoryInterface,
@@ -38,7 +39,7 @@ class SendDigestUseCase:
         check_use_case: CheckMediaRequestsUseCase,
         retention_calculator: RetentionCalculator,
         user_repository: UserRepositoryInterface,
-        opt_out_repository: DigestOptOutRepositoryInterface,
+        email_opt_outs: EmailOptOutRepositoryInterface,
         deletion_log: DeletionLogRepositoryInterface,
         job_run_repository: JobRunRepositoryInterface,
         notification_service: NotificationServiceInterface,
@@ -47,7 +48,7 @@ class SendDigestUseCase:
         self.check_use_case = check_use_case
         self.retention_calculator = retention_calculator
         self.user_repository = user_repository
-        self.opt_out_repository = opt_out_repository
+        self.email_opt_outs = email_opt_outs
         self.deletion_log = deletion_log
         self.job_run_repository = job_run_repository
         self.notification_service = notification_service
@@ -110,7 +111,7 @@ class SendDigestUseCase:
     async def _subscribers(self) -> list[UserDTO]:
         users, opted_out = await asyncio.gather(
             self.user_repository.list_users(),
-            asyncio.to_thread(self.opt_out_repository.opted_out),
+            asyncio.to_thread(self.email_opt_outs.opted_out, EmailKind.DIGEST),
         )
         return [user for user in users if user.id not in opted_out]
 

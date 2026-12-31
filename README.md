@@ -127,9 +127,15 @@ When the API is running, scheduled jobs (check/process/digest) are stored in the
 The digest is an optional email to everyone in Seerr with an email address. It lists what is expected to be deleted before the next digest, and what was deleted since the last one. To turn it on, enable email, then set the digest's schedule on the **Jobs** page. "Send me a preview" emails it to you only.
 
 - Set `APP_BASE_URL` to the public address: the unsubscribe link uses it. Mail apps only offer one-click unsubscribe over HTTPS.
-- People can unsubscribe from the email, or under **Email preferences** in the account menu. They still get reminders about their own requests.
+- People can unsubscribe from the email, or under **Email preferences** in the account menu. This does not change their other emails.
 - Changing `API_SECRET_KEY` breaks the unsubscribe links in emails already sent.
 - Keep `API_WORKERS` at 1. Each worker runs its own scheduler, so more would send every digest several times.
+
+**Email preferences**
+
+Everyone can turn off reminders, deletion notices and the digest separately, under **Email preferences** in the account menu. Reminders and deletion notices link to that page.
+
+Someone who turns reminders off has their requests deleted when the retention period ends, without warning, like people who have no email address. A date already announced by a reminder, or gained by an extension, still holds.
 
 If you upgraded from a version before job run summaries and use an existing SQLite DB, add the column so new runs can store summaries: `sqlite3 scruffy.db "ALTER TABLE jobrunmodel ADD COLUMN summary TEXT;"`
 

@@ -8,8 +8,8 @@ from scruffy.frameworks_and_drivers.api.scheduler import next_digest_times
 from scruffy.frameworks_and_drivers.database.database import get_engine
 from scruffy.frameworks_and_drivers.database.digest_stores import (
     DeletionLogStore,
-    DigestOptOutStore,
 )
+from scruffy.frameworks_and_drivers.database.email_opt_out_store import EmailOptOutStore
 from scruffy.frameworks_and_drivers.database.extension_store import ExtensionStore
 from scruffy.frameworks_and_drivers.database.job_run_store import JobRunStore
 from scruffy.frameworks_and_drivers.database.pending_deletion_store import (
@@ -74,7 +74,7 @@ class Container:
             extension_days_provider=lambda: read_settings().extension_days,
         )
         self._deletion_log = DeletionLogStore(self._database_engine)
-        self._digest_opt_outs = DigestOptOutStore(self._database_engine)
+        self._email_opt_outs = EmailOptOutStore(self._database_engine)
         self._job_run_store = JobRunStore(self._database_engine)
         self._notification_service = EmailNotificationService(self._email_client)
 
@@ -86,9 +86,10 @@ class Container:
             self._extension_store,
             self._reminder_store,
             self._notification_service,
+            self._email_opt_outs,
         )
         self._send_reminder_use_case = SendReminderUseCase(
-            self._reminder_store, self._notification_service
+            self._reminder_store, self._notification_service, self._email_opt_outs
         )
         self._delete_media_use_case = DeleteMediaUseCase(
             self._media_repository,
@@ -96,6 +97,7 @@ class Container:
             self._notification_service,
             PendingDeletionStore(self._database_engine),
             self._deletion_log,
+            self._email_opt_outs,
         )
         self._request_extension_use_case = RequestExtensionUseCase(
             self._extension_store,
@@ -115,7 +117,7 @@ class Container:
             self._check_use_case,
             self._retention_calculator,
             self._seerr_gateway,
-            self._digest_opt_outs,
+            self._email_opt_outs,
             self._deletion_log,
             self._job_run_store,
             self._notification_service,
@@ -166,9 +168,9 @@ class Container:
         return self._send_digest_use_case
 
     @property
-    def digest_opt_outs(self) -> DigestOptOutStore:
-        """Get the store of people who unsubscribed from the digest."""
-        return self._digest_opt_outs
+    def email_opt_outs(self) -> EmailOptOutStore:
+        """Get the store of people and the emails they turned off."""
+        return self._email_opt_outs
 
     @property
     def seerr_gateway(self) -> SeerrGateway:

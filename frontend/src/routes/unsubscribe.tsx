@@ -32,11 +32,11 @@ function UnsubscribePage() {
           ? ["You're subscribed", "You'll get the next digest."]
           : [
               "Unsubscribe from the digest?",
-              "You'll still get reminders before your own requests are deleted.",
+              "This doesn't change your other emails.",
             ]
         : [
             "You're unsubscribed",
-            "You won't get the digest anymore. You'll still get reminders about your own requests.",
+            "You won't get the digest anymore. This doesn't change your other emails.",
           ];
 
   return (

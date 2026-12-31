@@ -179,19 +179,37 @@ export const runScheduleNow = (id: number) =>
     { method: "POST" }
   );
 
-// --- Digest ---
+// --- Emails ---
 
-/** With the token of an email link, or without one for the signed-in user. */
-const subscriptionPath = (token?: string) =>
-  `/api/digest/subscription${token === undefined ? "" : `?token=${encodeURIComponent(token)}`}`;
+/** Emails a person can turn off. */
+export type EmailKind = "reminder" | "deletion" | "digest";
 
-export const getDigestSubscription = (token?: string) =>
+export type EmailPreferences = Record<EmailKind, boolean>;
+
+export const getEmailPreferences = () =>
+  request<EmailPreferences>(
+    "/api/email-preferences",
+    "Failed to load your preferences"
+  );
+
+export const updateEmailPreferences = (body: Partial<EmailPreferences>) =>
+  request<EmailPreferences>(
+    "/api/email-preferences",
+    "Failed to save your preferences",
+    { method: "PATCH", body }
+  );
+
+/** The token comes from a digest's unsubscribe link. */
+const subscriptionPath = (token: string) =>
+  `/api/digest/subscription?token=${encodeURIComponent(token)}`;
+
+export const getDigestSubscription = (token: string) =>
   request<{ subscribed: boolean }>(
     subscriptionPath(token),
     "Failed to load your subscription"
   );
 
-export const setDigestSubscription = (subscribed: boolean, token?: string) =>
+export const setDigestSubscription = (subscribed: boolean, token: string) =>
   request<{ subscribed: boolean }>(
     subscriptionPath(token),
     "Failed to change your subscription",

@@ -155,6 +155,7 @@ class TestFastMailClientSendMethods:
             assert "5 more days" in body
             assert "http://test.example.com/extend?request_id=123" in body
             assert "available since December 7, 2026" in body
+            assert "http://test.example.com/settings" in body
 
     @pytest.mark.asyncio
     async def test_reminder_singular_day(self, send):
@@ -210,6 +211,7 @@ class TestFastMailClientSendMethods:
         assert message.subject == "Test Movie was deleted"
         for body in (message.body, message.alternative_body):
             assert "http://seerr.example.com/movie/278" in body
+            assert "http://test.example.com/settings" in body
             assert "/extend" not in body
 
     @pytest.mark.asyncio

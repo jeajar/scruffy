@@ -1,4 +1,4 @@
-"""SQLModel-backed stores for the digest."""
+"""SQLModel-backed store for the digest."""
 
 from datetime import UTC, datetime
 
@@ -7,7 +7,6 @@ from sqlmodel import Session, col, select
 
 from scruffy.frameworks_and_drivers.database.digest_models import (
     DeletionLogModel,
-    DigestOptOutModel,
 )
 from scruffy.frameworks_and_drivers.database.pending_deletion_store import (
     deletion_from_json,
@@ -17,9 +16,6 @@ from scruffy.use_cases.dtos.digest_dto import LoggedDeletionDTO
 from scruffy.use_cases.dtos.pending_deletion_dto import PendingDeletionDTO
 from scruffy.use_cases.interfaces.deletion_log_repository_interface import (
     DeletionLogRepositoryInterface,
-)
-from scruffy.use_cases.interfaces.digest_opt_out_repository_interface import (
-    DigestOptOutRepositoryInterface,
 )
 
 
@@ -57,23 +53,3 @@ class DeletionLogStore(DeletionLogRepositoryInterface):
                 )
                 for row in session.exec(query)
             ]
-
-
-class DigestOptOutStore(DigestOptOutRepositoryInterface):
-    """Store for people who unsubscribed from the digest."""
-
-    def __init__(self, engine: Engine):
-        self.engine = engine
-
-    def opted_out(self) -> set[int]:
-        with Session(self.engine) as session:
-            return set(session.exec(select(DigestOptOutModel.user_id)))
-
-    def set_subscribed(self, user_id: int, subscribed: bool) -> None:
-        with Session(self.engine) as session:
-            row = session.get(DigestOptOutModel, user_id)
-            if subscribed and row is not None:
-                session.delete(row)
-            elif not subscribed and row is None:
-                session.add(DigestOptOutModel(user_id=user_id))
-            session.commit()

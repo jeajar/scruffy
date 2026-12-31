@@ -5,6 +5,10 @@ import logging
 
 from scruffy.domain.entities.media import Media
 from scruffy.domain.entities.media_request import MediaRequest
+from scruffy.domain.value_objects.email_kind import EmailKind
+from scruffy.use_cases.interfaces.email_opt_out_repository_interface import (
+    EmailOptOutRepositoryInterface,
+)
 from scruffy.use_cases.interfaces.notification_service_interface import (
     NotificationServiceInterface,
 )
@@ -23,10 +27,12 @@ class SendReminderUseCase:
         self,
         reminder_repository: ReminderRepositoryInterface,
         notification_service: NotificationServiceInterface,
+        email_opt_outs: EmailOptOutRepositoryInterface,
     ):
         """Initialize with required dependencies."""
         self.reminder_repository = reminder_repository
         self.notification_service = notification_service
+        self.email_opt_outs = email_opt_outs
         logger.debug("Initialized SendReminderUseCase")
 
     async def execute(
@@ -38,13 +44,17 @@ class SendReminderUseCase:
         extended: bool = False,
         extension_days: int = 0,
     ) -> bool:
-        """Send a reminder. Returns False if there is no way to deliver it.
+        """Send a reminder. Returns False if it cannot be or is not wanted.
 
         The caller decides one is due. It is recorded only after a real send,
         because the record is what permits deletion later.
         """
         if not request.user_email or not await asyncio.to_thread(
             self.notification_service.is_enabled
+        ):
+            return False
+        if request.user_id in await asyncio.to_thread(
+            self.email_opt_outs.opted_out, EmailKind.REMINDER
         ):
             return False
 

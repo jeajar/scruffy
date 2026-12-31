@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getDigestSubscription, setDigestSubscription } from "@/lib/api";
 
-/** Digest subscription of an email link's owner, or of the signed-in user. */
-export function useDigestSubscription(token?: string) {
+/** Digest subscription of the person an unsubscribe link was made for. */
+export function useDigestSubscription(token: string) {
   const queryClient = useQueryClient();
-  const queryKey = ["digest-subscription", token ?? null];
+  const queryKey = ["digest-subscription", token];
 
   const { data, error } = useQuery({
     queryKey,
