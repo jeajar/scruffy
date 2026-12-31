@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-31
+
+### Fixed
+- Emails show their formatting and images in Gmail again. Since 0.9.1, Gmail showed the plain-text version.
+
 ## [0.10.2] - 2026-12-30
 
 ### Fixed

@@ -131,13 +131,14 @@ class FastMailClient(IEmailClient):
             MessageSchema(
                 subject=subject,
                 recipients=[to_email],  # type: ignore[list-item]
-                body=self.template_env.get_template(f"{template}.html.j2").render(
+                # Mail apps show the last part they support, so the HTML goes last
+                body=self.template_env.get_template(f"{template}.txt.j2").render(
                     context
                 ),
                 alternative_body=self.template_env.get_template(
-                    f"{template}.txt.j2"
+                    f"{template}.html.j2"
                 ).render(context),
-                subtype=MessageType.html,
+                subtype=MessageType.plain,
                 multipart_subtype=MultipartSubtypeEnum.alternative,
                 headers=headers,
             )

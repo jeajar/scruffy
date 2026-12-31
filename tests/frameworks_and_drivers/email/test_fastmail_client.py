@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi_mail import MultipartSubtypeEnum
+from fastapi_mail.msg import MailMsg
 
 from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.frameworks_and_drivers.email.fastmail_client import FastMailClient
@@ -147,7 +148,13 @@ class TestFastMailClientSendMethods:
         assert message.subject == (f"Test Movie will be deleted on {day:%B} {day.day}")
         assert [str(r.email) for r in message.recipients] == ["test@test.com"]
         assert message.multipart_subtype is MultipartSubtypeEnum.alternative
-        assert message.body.lstrip().startswith("<!doctype html>")
+        assert message.alternative_body.lstrip().startswith("<!doctype html>")
+        # The last part is the one mail apps show (RFC 2046)
+        mime = await MailMsg(message)._message("from@test.com")
+        assert [p.get_content_type() for p in mime.walk() if not p.is_multipart()] == [
+            "text/plain",
+            "text/html",
+        ]
         for body in (message.body, message.alternative_body):
             assert "Test Movie" in body
             assert f"{day:%A, %B} {day.day}" in body
@@ -221,7 +228,7 @@ class TestFastMailClientSendMethods:
 
         assert "seerr.example.com" not in message.body
         assert "seerr.example.com" not in message.alternative_body
-        assert 'src=""' not in message.body
+        assert 'src=""' not in message.alternative_body
 
     @pytest.mark.asyncio
     async def test_titles_are_escaped(self, send):
@@ -230,9 +237,9 @@ class TestFastMailClientSendMethods:
             "deletion", _media(title="<b>Tom</b> & Jerry"), MediaType.MOVIE, None
         )
 
-        assert "&lt;b&gt;Tom&lt;/b&gt; &amp; Jerry" in message.body
-        assert "<b>Tom" not in message.body
-        assert "<b>Tom</b> & Jerry" in message.alternative_body
+        assert "&lt;b&gt;Tom&lt;/b&gt; &amp; Jerry" in message.alternative_body
+        assert "<b>Tom" not in message.alternative_body
+        assert "<b>Tom</b> & Jerry" in message.body
 
     @pytest.mark.asyncio
     async def test_nothing_sent_when_disabled(self, mock_settings, mock_fastmail):
@@ -282,8 +289,8 @@ class TestDigest:
             assert body.lower().count("your request") == 1
             assert url in body
             assert "other@test.com" not in body
-        assert "<b>Up" not in message.body
-        assert 'src=""' not in message.body
+        assert "<b>Up" not in message.alternative_body
+        assert 'src=""' not in message.alternative_body
 
     @pytest.mark.asyncio
     async def test_long_and_empty_sections(self, mock_settings, mock_fastmail):
