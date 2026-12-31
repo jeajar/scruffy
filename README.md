@@ -26,6 +26,7 @@ Seerr (the request-management app Scruffy talks to; it picked up the same API af
 ## Proposed Features:
 * Scruffy handles media requests like a library loan. Media on disk is deleted X days after they have been added (made available).
 * Scruffy don't punish the user if stuff takes time to download. The loan period starts when all the requested media is available.
+* Specials don't hold up a show. When a request includes regular seasons, the loan period starts once those are complete, even if specials are missing. Specials that arrive later don't restart it, and are deleted along with the rest. A request for specials only waits for all of them.
 * A Request is either a Movie or a TV Request for any number of seasons. If a user asks for 97000 seasons of a show, they will have 30 days to watch all of it.
 * Scruffy doesn't care about watch data. You request it, you don't watch it? Too bad, it's gone after 30 days.
 * Scruffy notifies you by email a week before stuff gets deleted. With email enabled, nothing is deleted until that week has passed since the reminder was sent. An extension granted after the reminder leads to a second one, a week before the new date.

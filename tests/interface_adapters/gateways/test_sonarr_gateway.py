@@ -1,5 +1,6 @@
 """Tests for SonarrGateway."""
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import httpx
@@ -402,3 +403,76 @@ async def test_get_media_counts_episodes_across_partial_seasons(
     assert result.available is False
     assert result.available_since is None
     assert (result.episodes_available, result.episodes_total) == (2, 3)
+
+
+def _episode(has_file: bool, added: str = "2024-01-02T12:00:00Z") -> dict:
+    file = {"episodeFile": {"dateAdded": added, "size": 100}} if has_file else {}
+    return {"hasFile": has_file, **file}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("episodes", "available_since", "size", "progress"),
+    [
+        pytest.param(
+            {0: [_episode(False)], 1: [_episode(True)]},
+            datetime(2024, 1, 2, 12, tzinfo=UTC),
+            100,
+            (1, 1),
+            id="missing specials are ignored",
+        ),
+        pytest.param(
+            {0: [_episode(True, "2024-06-01T12:00:00Z")], 1: [_episode(True)]},
+            datetime(2024, 1, 2, 12, tzinfo=UTC),
+            200,
+            (1, 1),
+            id="late specials do not restart the period but use space",
+        ),
+        pytest.param(
+            {0: [_episode(True)], 1: [_episode(False)]},
+            None,
+            100,
+            (0, 1),
+            id="a missing regular episode still counts",
+        ),
+        pytest.param(
+            {0: [_episode(True)], 1: []},
+            None,
+            100,
+            (0, 0),
+            id="specials do not stand in for a season without episodes",
+        ),
+        pytest.param(
+            {0: [_episode(True), _episode(False)]},
+            None,
+            100,
+            (1, 2),
+            id="specials alone must be complete",
+        ),
+        pytest.param(
+            {0: [_episode(True)]},
+            datetime(2024, 1, 2, 12, tzinfo=UTC),
+            100,
+            (1, 1),
+            id="complete specials alone are available",
+        ),
+    ],
+)
+async def test_get_media_specials(
+    gateway, base_url, mock_series_response, episodes, available_since, size, progress
+):
+    """Specials only decide availability when nothing else was requested."""
+    with respx.mock(base_url=base_url) as respx_mock:
+        respx_mock.get("/api/v3/series/1").mock(
+            return_value=httpx.Response(200, json=mock_series_response)
+        )
+        for season, listed in episodes.items():
+            respx_mock.get("/api/v3/episode", params={"seasonNumber": season}).mock(
+                return_value=httpx.Response(200, json=listed)
+            )
+
+        result = await gateway.get_media(1, MediaType.TV, list(episodes))
+
+    assert result.available_since == available_since
+    assert result.size_on_disk == size
+    assert (result.episodes_available, result.episodes_total) == progress

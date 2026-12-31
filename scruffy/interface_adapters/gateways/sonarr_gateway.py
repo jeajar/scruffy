@@ -96,11 +96,23 @@ class SonarrGateway(MediaRepositoryInterface):
             ]
         )
 
-        episodes = [ep for season in episode_lists for ep in season]
+        # Specials (season 0) often never turn up, so they only count when
+        # nothing else was requested. Their files still take up space.
+        episodes = [
+            ep
+            for season_num, season in zip(seasons, episode_lists, strict=True)
+            if season_num != 0 or not any(seasons)
+            for ep in season
+        ]
         with_file = [ep for ep in episodes if ep.get("hasFile", False)]
         available = len(with_file) == len(episodes)
         files = [ep.get("episodeFile", {}) for ep in with_file]
-        total_size = sum(f.get("size", 0) for f in files)
+        total_size = sum(
+            ep.get("episodeFile", {}).get("size", 0)
+            for season in episode_lists
+            for ep in season
+            if ep.get("hasFile", False)
+        )
         latest_date = max(
             (
                 datetime.fromisoformat(f["dateAdded"])

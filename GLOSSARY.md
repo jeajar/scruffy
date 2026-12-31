@@ -13,7 +13,7 @@ The person whose request it is.
 _Avoid_: User, owner
 
 **Processing**:
-An approved request whose media is not fully available yet, so its retention period has not started.
+An approved request whose media is not fully available yet, so its retention period has not started. Missing specials do not count unless only specials were requested.
 _Avoid_: Pending, unavailable, downloading
 
 **Leaving soon**:
