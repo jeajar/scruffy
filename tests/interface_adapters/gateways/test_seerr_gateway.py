@@ -12,7 +12,10 @@ from scruffy.interface_adapters.gateways.poster import (
     extract_backdrop_url,
     extract_poster_url,
 )
-from scruffy.interface_adapters.gateways.seerr_gateway import SeerrGateway
+from scruffy.interface_adapters.gateways.seerr_gateway import (
+    SeerrAccount,
+    SeerrGateway,
+)
 from scruffy.interface_adapters.interfaces.http_client_interface import (
     HttpRequestError,
 )
@@ -221,13 +224,13 @@ def test_gateway_initialization_with_http_client(base_url, api_key, mock_http_cl
 
 
 @pytest.mark.asyncio
-async def test_user_imported_by_plex_id_found(gateway, base_url):
-    """Test user_imported_by_plex_id returns True when user is in Seerr."""
+async def test_find_account_found(gateway, base_url):
+    """Test find_account returns the user when they are in Seerr."""
     mock_response = {
         "pageInfo": {"pages": 1, "pageSize": 100, "results": 2, "total": 2},
         "results": [
             {"id": 1, "plexId": 100, "username": "other"},
-            {"id": 2, "plexId": 42, "username": "target"},
+            {"id": 2, "plexId": 42, "email": "t@x.com", "permissions": 34},
         ],
     }
     with respx.mock(base_url=base_url) as respx_mock:
@@ -235,14 +238,14 @@ async def test_user_imported_by_plex_id_found(gateway, base_url):
             return_value=httpx.Response(200, json=mock_response)
         )
 
-        result = await gateway.user_imported_by_plex_id(42)
+        result = await gateway.find_account(42)
 
-        assert result is True
+        assert result == SeerrAccount(id=2, email="t@x.com", is_admin=True)
 
 
 @pytest.mark.asyncio
-async def test_user_imported_by_plex_id_not_found(gateway, base_url):
-    """Test user_imported_by_plex_id returns False when user is not in Seerr."""
+async def test_find_account_not_found(gateway, base_url):
+    """Test find_account returns None when user is not in Seerr."""
     mock_response = {
         "pageInfo": {"pages": 1, "pageSize": 100, "results": 1, "total": 1},
         "results": [{"id": 1, "plexId": 100, "username": "other"}],
@@ -252,14 +255,14 @@ async def test_user_imported_by_plex_id_not_found(gateway, base_url):
             return_value=httpx.Response(200, json=mock_response)
         )
 
-        result = await gateway.user_imported_by_plex_id(999)
+        result = await gateway.find_account(999)
 
-        assert result is False
+        assert result is None
 
 
 @pytest.mark.asyncio
-async def test_user_imported_by_plex_id_found_on_second_page(gateway, base_url):
-    """Test user_imported_by_plex_id finds user on paginated second page."""
+async def test_find_account_found_on_second_page(gateway, base_url):
+    """Test find_account finds user on paginated second page."""
     page1 = {
         "pageInfo": {"pages": 2, "pageSize": 100, "results": 100, "total": 101},
         "results": [
@@ -278,19 +281,19 @@ async def test_user_imported_by_plex_id_found_on_second_page(gateway, base_url):
             ]
         )
 
-        result = await gateway.user_imported_by_plex_id(42)
+        result = await gateway.find_account(42)
 
-        assert result is True
+        assert result == SeerrAccount(id=100, email=None, is_admin=False)
 
 
 @pytest.mark.asyncio
-async def test_user_imported_by_plex_id_api_error(gateway, base_url):
-    """Test user_imported_by_plex_id raises when Seerr API fails."""
+async def test_find_account_api_error(gateway, base_url):
+    """Test find_account raises when Seerr API fails."""
     with respx.mock(base_url=base_url) as respx_mock:
         respx_mock.get("/api/v1/user").mock(return_value=httpx.Response(502))
 
         with pytest.raises(HttpRequestError):
-            await gateway.user_imported_by_plex_id(1)
+            await gateway.find_account(1)
 
 
 @pytest.mark.asyncio
@@ -350,3 +353,15 @@ async def test_list_users_when_seerr_hides_emails(gateway, base_url):
 
         with pytest.raises(RuntimeError, match="cannot read user emails"):
             await gateway.list_users()
+
+
+@pytest.mark.asyncio
+async def test_get_request_tells_missing_from_unreachable(gateway, base_url):
+    with respx.mock(base_url=base_url) as respx_mock:
+        respx_mock.get("/api/v1/request/1").mock(
+            side_effect=[httpx.Response(404), httpx.Response(502)]
+        )
+
+        assert await gateway.get_request(1) is None
+        with pytest.raises(HttpRequestError):
+            await gateway.get_request(1)

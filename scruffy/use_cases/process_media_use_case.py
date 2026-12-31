@@ -2,10 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import Callable
 
-from scruffy.domain.services.retention_calculator import RetentionCalculator
-from scruffy.domain.value_objects.retention_policy import RetentionPolicy
 from scruffy.use_cases.check_media_requests_use_case import CheckMediaRequestsUseCase
 from scruffy.use_cases.delete_media_use_case import DeleteMediaUseCase
 from scruffy.use_cases.dtos.media_check_result_dto import MediaCheckResultDTO
@@ -23,25 +20,12 @@ class ProcessMediaUseCase:
         check_use_case: CheckMediaRequestsUseCase,
         send_reminder_use_case: SendReminderUseCase,
         delete_media_use_case: DeleteMediaUseCase,
-        retention_policy_or_provider: RetentionPolicy | Callable[[], RetentionPolicy],
     ):
-        """Initialize with required use cases and policy (or policy provider)."""
+        """Initialize with required use cases."""
         self.check_use_case = check_use_case
         self.send_reminder_use_case = send_reminder_use_case
         self.delete_media_use_case = delete_media_use_case
-        self.retention_calculator = RetentionCalculator(retention_policy_or_provider)
-        policy = (
-            retention_policy_or_provider
-            if isinstance(retention_policy_or_provider, RetentionPolicy)
-            else retention_policy_or_provider()
-        )
-        logger.debug(
-            "Initialized ProcessMediaUseCase",
-            extra={
-                "retention_days": policy.retention_days,
-                "reminder_days": policy.reminder_days,
-            },
-        )
+        logger.debug("Initialized ProcessMediaUseCase")
 
     async def execute(self) -> dict:
         """Process all media requests and take appropriate actions.
@@ -53,10 +37,8 @@ class ProcessMediaUseCase:
         - failures: actions (or deletion notices) that failed
         """
         logger.info("Starting media processing")
-        lookup_failures: list[dict] = []
-        results = await self.check_use_case.execute_with_retention(
-            self.retention_calculator, lookup_failures
-        )
+        checked = await self.check_use_case.execute()
+        results = checked.results
 
         # Unfinished deletions: available media goes through the normal rules
         # below; the rest no longer shows up there and is finished directly.
@@ -71,7 +53,7 @@ class ProcessMediaUseCase:
             elif not current.retention.delete:
                 await self.delete_media_use_case.discard(pending.request_id)
 
-        to_handle = [r for r in results if r.retention.remind or r.retention.delete]
+        to_handle = [r for r in results if r.retention.leaving_soon]
         outcomes = await asyncio.gather(
             *[self._handle_result(r) for r in to_handle], return_exceptions=True
         )
@@ -87,7 +69,7 @@ class ProcessMediaUseCase:
             # A failed lookup is expected for a deletion being finished
             "failures": [
                 {k: v for k, v in failure.items() if k != "request_id"}
-                for failure in lookup_failures
+                for failure in checked.failures
                 if failure["request_id"] not in pending_ids
             ],
         }

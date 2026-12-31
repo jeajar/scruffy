@@ -64,9 +64,10 @@ scruffy/
     notifications/           # EmailNotificationService
     presenters/               # CliPresenter
   frameworks_and_drivers/  # Frameworks & Drivers layer
-    api/                      # FastAPI app, routes, scheduler
+    api/                      # FastAPI app, routes, sign-in
     cli/                      # Typer CLI
     database/                 # SQLModel engine, models, stores
+    scheduling/               # Schedules: saved schedules and their live jobs
     di/                       # container.py — the "Main" component
     email/, http/, config/, utils/
 ```

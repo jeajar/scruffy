@@ -58,7 +58,8 @@ def _list_item(
             "episodes_available": media.episodes_available,
             "episodes_total": media.episodes_total,
         },
-        "retention": asdict(retention) if retention else None,
+        "retention": retention
+        and {**asdict(retention), "leaving_soon": retention.leaving_soon},
     }
 
 
@@ -84,9 +85,7 @@ def invalidate_media_list_cache() -> None:
 
 
 async def _build(container: Container) -> _Snapshot:
-    listed = await container.check_media_requests_use_case.list_requests(
-        container.retention_calculator
-    )
+    listed = await container.check_media_requests_use_case.list_requests()
     # Soonest deletion first, then whatever is still processing
     tracked = sorted(listed.tracked, key=lambda r: r.retention.days_left)
     return _Snapshot(

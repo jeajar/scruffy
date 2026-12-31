@@ -33,7 +33,7 @@ export function parseFilters(search: Record<string, unknown>): RequestFilters {
 }
 
 export const isLeavingSoon = ({ retention }: MediaItem) =>
-  retention !== null && (retention.remind || retention.delete);
+  retention?.leaving_soon ?? false;
 
 const matchesShow: Record<
   NonNullable<RequestFilters["show"]>,

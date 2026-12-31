@@ -13,6 +13,7 @@ from scruffy.domain.value_objects.request_status import RequestStatus
 from scruffy.use_cases.check_media_requests_use_case import CheckMediaRequestsUseCase
 from scruffy.use_cases.delete_media_use_case import DeleteMediaUseCase
 from scruffy.use_cases.dtos.media_check_result_dto import (
+    CheckedRequestsDTO,
     MediaCheckResultDTO,
     RetentionResultDTO,
 )
@@ -84,14 +85,12 @@ def use_case(
     mock_check_use_case,
     mock_send_reminder_use_case,
     mock_delete_media_use_case,
-    retention_policy,
 ):
     """Create ProcessMediaUseCase instance."""
     return ProcessMediaUseCase(
         mock_check_use_case,
         mock_send_reminder_use_case,
         mock_delete_media_use_case,
-        retention_policy,
     )
 
 
@@ -132,7 +131,7 @@ async def test_execute_calls_check_use_case(
     sample_request,
     sample_media,  # noqa: ARG001
 ):
-    """Test execute calls check use case execute_with_retention."""
+    """Test execute calls check use case execute."""
     # Use media that does not trigger remind/delete (5 days old; retention 30, reminder 7)
     media_no_action = Media(
         id=1,
@@ -146,13 +145,11 @@ async def test_execute_calls_check_use_case(
     result = _make_check_result(
         sample_request, media_no_action, remind=False, delete=False, days_left=25
     )
-    mock_check_use_case.execute_with_retention = AsyncMock(return_value=[result])
+    mock_check_use_case.execute = AsyncMock(return_value=CheckedRequestsDTO([result]))
 
     summary = await use_case.execute()
 
-    mock_check_use_case.execute_with_retention.assert_called_once_with(
-        use_case.retention_calculator, []
-    )
+    mock_check_use_case.execute.assert_called_once_with()
     assert summary == {
         "reminders_sent": [],
         "needs_attention": [],
@@ -183,7 +180,7 @@ async def test_execute_calls_send_reminder_when_remind_true(
     result = _make_check_result(
         sample_request, reminder_media, remind=True, delete=False, days_left=6
     )
-    mock_check_use_case.execute_with_retention = AsyncMock(return_value=[result])
+    mock_check_use_case.execute = AsyncMock(return_value=CheckedRequestsDTO([result]))
     mock_send_reminder_use_case.execute = AsyncMock()
 
     summary = await use_case.execute()
@@ -214,7 +211,7 @@ async def test_execute_calls_delete_media_when_delete_true(
     result = _make_check_result(
         sample_request, sample_media, remind=False, delete=True, days_left=0
     )
-    mock_check_use_case.execute_with_retention = AsyncMock(return_value=[result])
+    mock_check_use_case.execute = AsyncMock(return_value=CheckedRequestsDTO([result]))
     mock_delete_media_use_case.execute = AsyncMock()
 
     summary = await use_case.execute()
@@ -242,7 +239,7 @@ async def test_execute_reports_failed_actions(
 ):
     """A failed deletion appears in failures, not in deletions."""
     result = _make_check_result(sample_request, sample_media, remind=False, delete=True)
-    mock_check_use_case.execute_with_retention = AsyncMock(return_value=[result])
+    mock_check_use_case.execute = AsyncMock(return_value=CheckedRequestsDTO([result]))
     mock_delete_media_use_case.execute = AsyncMock(side_effect=RuntimeError("down"))
 
     summary = await use_case.execute()
@@ -313,8 +310,8 @@ async def test_execute_handles_multiple_media(
     result2 = _make_check_result(
         request2, media2, remind=True, delete=False, days_left=6
     )
-    mock_check_use_case.execute_with_retention = AsyncMock(
-        return_value=[result1, result2]
+    mock_check_use_case.execute = AsyncMock(
+        return_value=CheckedRequestsDTO([result1, result2])
     )
     mock_send_reminder_use_case.execute = AsyncMock()
     mock_delete_media_use_case.execute = AsyncMock()
@@ -329,14 +326,12 @@ async def test_execute_handles_multiple_media(
 @pytest.mark.asyncio
 async def test_execute_handles_empty_results(use_case, mock_check_use_case):
     """Test execute handles empty results from check use case."""
-    mock_check_use_case.execute_with_retention = AsyncMock(return_value=[])
+    mock_check_use_case.execute = AsyncMock(return_value=CheckedRequestsDTO([]))
 
     summary = await use_case.execute()
 
     # Should complete without errors
-    mock_check_use_case.execute_with_retention.assert_called_once_with(
-        use_case.retention_calculator, []
-    )
+    mock_check_use_case.execute.assert_called_once_with()
     assert summary == {
         "reminders_sent": [],
         "needs_attention": [],
@@ -370,7 +365,7 @@ async def test_execute_adds_to_needs_attention_when_reminder_already_sent(
         days_left=6,
         reminder_sent=True,
     )
-    mock_check_use_case.execute_with_retention = AsyncMock(return_value=[result])
+    mock_check_use_case.execute = AsyncMock(return_value=CheckedRequestsDTO([result]))
     mock_send_reminder_use_case.execute = AsyncMock(return_value=False)
 
     summary = await use_case.execute()
@@ -394,7 +389,7 @@ async def test_execute_does_not_remind_or_delete_extended_request_in_safe_zone(
     """Test that an extended request is not reminded/deleted when extension places it in safe zone.
 
     Without extension: media 24 days old would trigger reminder (6 days left).
-    With extension (extended=True in result): execute_with_retention already applied
+    With extension (extended=True in result): execute already applied
     extension_days, so retention shows remind=False, delete=False. No action should be taken.
     """
     # Media 24 days old - without extension would trigger remind (6 days left)
@@ -416,7 +411,7 @@ async def test_execute_does_not_remind_or_delete_extended_request_in_safe_zone(
         days_left=13,
         extended=True,
     )
-    mock_check_use_case.execute_with_retention = AsyncMock(return_value=[result])
+    mock_check_use_case.execute = AsyncMock(return_value=CheckedRequestsDTO([result]))
     mock_send_reminder_use_case.execute = AsyncMock()
     mock_delete_media_use_case.execute = AsyncMock()
 
@@ -439,13 +434,11 @@ async def test_execute_finishes_pending_deletions(
     """A deletion no longer visible to the check is retried and reported."""
     pending = Mock(request_id=7, user_email="a@b.c", title="Gone")
 
-    async def check(_calculator, failures):
-        failures.append(
+    mock_check_use_case.execute.return_value = CheckedRequestsDTO(
+        failures=[
             {"request_id": 7, "title": "request 7", "action": "lookup", "error": "404"}
-        )
-        return []
-
-    mock_check_use_case.execute_with_retention = check
+        ]
+    )
     mock_delete_media_use_case.pending.return_value = [pending]
     mock_delete_media_use_case.retry.return_value = True
 

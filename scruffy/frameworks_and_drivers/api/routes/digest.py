@@ -13,7 +13,7 @@ from scruffy.frameworks_and_drivers.api.auth import (
 )
 from scruffy.frameworks_and_drivers.api.dependencies import ContainerDep
 from scruffy.frameworks_and_drivers.api.routes.email_preferences import (
-    get_seerr_user,
+    get_seerr_account,
 )
 from scruffy.frameworks_and_drivers.utils.signing import verify_digest_token
 from scruffy.use_cases.dtos.digest_dto import UserDTO
@@ -84,11 +84,11 @@ async def one_click_unsubscribe(
 @router.post("/api/admin/digest/preview", tags=["admin"])
 async def preview_digest(container: ContainerDep, user: AdminUser) -> dict:
     """Send the current digest to the calling admin only. Not recorded."""
-    seerr_user = await get_seerr_user(container, user.id)
-    email = seerr_user.get("email") or user.email
+    account = await get_seerr_account(container, user.id)
+    email = account.email or user.email
     try:
         sent = await container.send_digest_use_case.preview(
-            UserDTO(id=seerr_user["id"], email=email)
+            UserDTO(id=account.id, email=email)
         )
     except Exception as e:
         logger.warning("Digest preview failed", extra={"error": str(e)})

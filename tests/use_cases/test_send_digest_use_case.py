@@ -9,6 +9,7 @@ import pytest
 
 from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.use_cases.dtos.digest_dto import LoggedDeletionDTO, UserDTO
+from scruffy.use_cases.dtos.media_check_result_dto import CheckedRequestsDTO
 from scruffy.use_cases.dtos.pending_deletion_dto import PendingDeletionDTO
 from scruffy.use_cases.send_digest_use_case import SendDigestUseCase
 
@@ -37,9 +38,8 @@ def make(mock_notification_service):
         upcoming = datetime.now().astimezone() + timedelta(days=7)
         use_case = SendDigestUseCase(
             check_use_case=Mock(
-                execute_with_retention=AsyncMock(return_value=list(results))
+                execute=AsyncMock(return_value=CheckedRequestsDTO(list(results)))
             ),
-            retention_calculator=Mock(),
             user_repository=Mock(list_users=AsyncMock(return_value=USERS)),
             email_opt_outs=Mock(opted_out=Mock(return_value=set(opted_out))),
             deletion_log=Mock(list_between=Mock(return_value=list(deleted))),

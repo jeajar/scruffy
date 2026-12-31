@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import Enum
@@ -32,37 +31,11 @@ class RetentionResult:
         return self.verdict is Verdict.DELETE
 
 
-PolicyProvider = Callable[[], RetentionPolicy]
-
-
 class RetentionCalculator:
-    """Pure domain service for calculating retention decisions."""
+    """Applies one retention policy."""
 
-    def __init__(
-        self,
-        policy_or_provider: RetentionPolicy | PolicyProvider,
-    ):
-        """
-        Initialize with retention policy or policy provider.
-
-        If policy_provider is a callable, it is invoked on each evaluate() to
-        get the current policy (supports runtime config changes).
-        """
-        if callable(policy_or_provider) and not isinstance(
-            policy_or_provider, RetentionPolicy
-        ):
-            self._policy_provider: PolicyProvider | None = policy_or_provider
-            self._policy: RetentionPolicy | None = None
-        else:
-            self._policy_provider = None
-            self._policy = policy_or_provider
-
-    def _get_policy(self) -> RetentionPolicy:
-        """Get current policy (from provider or fixed)."""
-        if self._policy_provider is not None:
-            return self._policy_provider()
-        assert self._policy is not None
-        return self._policy
+    def __init__(self, policy: RetentionPolicy):
+        self.policy = policy
 
     def evaluate(
         self,
@@ -89,7 +62,7 @@ class RetentionCalculator:
         if not media.is_available() or media.available_since is None:
             return RetentionResult(Verdict.KEEP)
 
-        policy = self._get_policy()
+        policy = self.policy
         expires = media.available_since + timedelta(days=policy.retention_days)
         window_opens = expires - timedelta(days=policy.reminder_days)
         # A reminder from before this window belongs to an earlier period,
@@ -144,8 +117,3 @@ class RetentionCalculator:
         if days_left <= 0 and not (notice_required and not notified):
             return RetentionResult(Verdict.DELETE, days_left, notified)
         return RetentionResult(Verdict.REMIND, days_left, notified)
-
-    @property
-    def policy(self) -> RetentionPolicy:
-        """Get current policy (for backward compatibility)."""
-        return self._get_policy()

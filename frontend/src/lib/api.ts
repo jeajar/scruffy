@@ -82,8 +82,8 @@ export interface MediaItem {
   /** Null while the request is still processing. */
   retention: {
     days_left: number;
-    delete: boolean;
-    remind: boolean;
+    /** In its reminder window, or already due for deletion. */
+    leaving_soon: boolean;
     extended: boolean;
     reminder_sent: boolean;
   } | null;

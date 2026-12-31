@@ -7,6 +7,9 @@ from fastapi import APIRouter, HTTPException, status
 from scruffy.frameworks_and_drivers.api.auth import AuthenticatedUser
 from scruffy.frameworks_and_drivers.api.dependencies import ContainerDep
 from scruffy.frameworks_and_drivers.api.routes.media import invalidate_media_list_cache
+from scruffy.interface_adapters.interfaces.http_client_interface import (
+    HttpRequestError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +32,14 @@ async def extend_request(
         extended = await container.request_extension_use_case.execute(
             request_id, user.id
         )
+    except HttpRequestError as e:
+        logger.warning(
+            "Seerr unreachable when extending",
+            extra={"request_id": request_id, "error": str(e)},
+        )
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Could not reach Seerr"
+        ) from e
     except ValueError as e:
         error_msg = str(e)
         if "not found" in error_msg.lower():
