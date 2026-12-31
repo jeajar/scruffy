@@ -14,11 +14,20 @@ from pydantic import SecretStr
 from scruffy.domain.value_objects import SCRUFFY_QUOTES
 from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.frameworks_and_drivers.config.settings import settings
+from scruffy.frameworks_and_drivers.utils.signing import digest_token
 from scruffy.interface_adapters.interfaces.email_client_interface import IEmailClient
 from scruffy.interface_adapters.interfaces.settings_provider_interface import (
     ISettingsProvider,
 )
+from scruffy.use_cases.dtos.digest_dto import DigestDTO, UserDTO
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
+
+# Mail apps cut off long messages, which would hide the unsubscribe link
+_DIGEST_ROWS = 25
+
+
+def _day(value: date) -> str:
+    return f"{value:%B} {value.day}"
 
 
 def _season_label(seasons: list[int]) -> str:
@@ -92,7 +101,22 @@ class FastMailClient(IEmailClient):
         )
         return FastMail(conf)
 
-    async def _send(self, to_email: str, subject: str, context: dict) -> None:
+    def _app_url(self) -> str:
+        return (
+            self._settings_provider.get_app_base_url()
+            if self._settings_provider
+            else settings.app_base_url
+        ).rstrip("/")
+
+    async def _send(
+        self,
+        to_email: str,
+        subject: str,
+        context: dict,
+        *,
+        template: str = "base",
+        headers: dict[str, str] | None = None,
+    ) -> None:
         """Render both versions of the email and send them as one message."""
         fastmail = self._get_fastmail()
         if not fastmail:
@@ -102,12 +126,15 @@ class FastMailClient(IEmailClient):
             MessageSchema(
                 subject=subject,
                 recipients=[to_email],  # type: ignore[list-item]
-                body=self.template_env.get_template("base.html.j2").render(context),
-                alternative_body=self.template_env.get_template("base.txt.j2").render(
+                body=self.template_env.get_template(f"{template}.html.j2").render(
                     context
                 ),
+                alternative_body=self.template_env.get_template(
+                    f"{template}.txt.j2"
+                ).render(context),
                 subtype=MessageType.html,
                 multipart_subtype=MultipartSubtypeEnum.alternative,
+                headers=headers,
             )
         )
 
@@ -148,17 +175,11 @@ class FastMailClient(IEmailClient):
         extension_days: int = 0,
     ) -> None:
         """Send reminder notice email."""
-        base_url = (
-            self._settings_provider.get_app_base_url()
-            if self._settings_provider
-            else settings.app_base_url
-        ).rstrip("/")
         # Same local calendar as the web UI's deletion date
         deletion_date = date.today() + timedelta(days=max(days_left, 0))
         await self._send(
             to_email,
-            f"{_full_title(media)} will be deleted on "
-            f"{deletion_date:%B} {deletion_date.day}",
+            f"{_full_title(media)} will be deleted on {_day(deletion_date)}",
             {
                 "media": media,
                 "season_label": _season_label(media.seasons),
@@ -171,6 +192,65 @@ class FastMailClient(IEmailClient):
                 else None,
                 "extended": extended,
                 "extension_days": extension_days,
-                "extend_url": f"{base_url}/extend?request_id={request_id}",
+                "extend_url": f"{self._app_url()}/extend?request_id={request_id}",
             },
+        )
+
+    async def send_digest(self, user: UserDTO, digest: DigestDTO) -> None:
+        """Send the digest, with a link to unsubscribe."""
+        app_url = self._app_url()
+        unsubscribe_url = f"{app_url}/unsubscribe?token={digest_token(user.id)}"
+        sections = [
+            {
+                "heading": heading,
+                "rows": [
+                    {
+                        "title": item.title,
+                        "season_label": _season_label(item.seasons),
+                        "poster": item.poster,
+                        "when": f"{when} {_day(item.date)}",
+                        "mine": item.requested_by(user.email),
+                    }
+                    for item in items[:_DIGEST_ROWS]
+                ],
+                "more": max(len(items) - _DIGEST_ROWS, 0),
+            }
+            for heading, when, items in (
+                (
+                    f"Leaving by {_day(digest.until)}",
+                    "On or after",
+                    digest.leaving,
+                ),
+                (
+                    f"Deleted since {_day(digest.since)}",
+                    "Deleted",
+                    digest.deleted,
+                ),
+            )
+            if items
+        ]
+        counts = ", ".join(
+            f"{len(items)} {kind}"
+            for kind, items in (
+                ("leaving", digest.leaving),
+                ("deleted", digest.deleted),
+            )
+            if items
+        )
+        await self._send(
+            user.email,
+            f"Scruffy's digest: {counts}",
+            {
+                "sections": sections,
+                "app_url": app_url,
+                "unsubscribe_url": unsubscribe_url,
+            },
+            template="digest",
+            # Mail apps only act on these over HTTPS (RFC 8058)
+            headers={
+                "List-Unsubscribe": f"<{unsubscribe_url}>",
+                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+            }
+            if unsubscribe_url.startswith("https://")
+            else None,
         )

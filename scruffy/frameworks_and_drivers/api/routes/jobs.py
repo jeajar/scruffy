@@ -43,7 +43,7 @@ async def list_job_runs(
     container: ContainerDep,
     page: int = Query(default=1, ge=1),
     page_size: int | None = Query(default=25, ge=0),
-    job_type: Literal["check", "process"] | None = None,
+    job_type: Literal["check", "process", "digest"] | None = None,
 ) -> PaginatedJobRunResponse:
     """List job runs, newest first. Admin only."""
     normalized_page_size: int | None = None if page_size == 0 else page_size

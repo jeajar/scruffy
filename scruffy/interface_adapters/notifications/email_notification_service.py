@@ -1,5 +1,6 @@
 from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.interface_adapters.interfaces.email_client_interface import IEmailClient
+from scruffy.use_cases.dtos.digest_dto import DigestDTO, UserDTO
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 from scruffy.use_cases.interfaces.notification_service_interface import (
     NotificationServiceInterface,
@@ -48,3 +49,7 @@ class EmailNotificationService(NotificationServiceInterface):
         await self.email_client.send_deletion_notice(
             user_email, media_dto, media_type, tmdb_id
         )
+
+    async def send_digest(self, user: UserDTO, digest: DigestDTO) -> None:
+        """Send the digest to one person."""
+        await self.email_client.send_digest(user, digest)

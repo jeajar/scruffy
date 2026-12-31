@@ -1,4 +1,4 @@
-"""Admin routes for scheduled jobs (check/process)."""
+"""Admin routes for scheduled jobs."""
 
 import asyncio
 import logging
@@ -45,7 +45,7 @@ CronExpression = Annotated[str, Field(min_length=9), AfterValidator(_validate_cr
 class ScheduleCreate(BaseModel):
     """Payload to create a schedule."""
 
-    job_type: str = Field(..., pattern="^(check|process)$")
+    job_type: str = Field(..., pattern="^(check|process|digest)$")
     cron_expression: CronExpression
     enabled: bool = True
 
@@ -53,7 +53,7 @@ class ScheduleCreate(BaseModel):
 class ScheduleUpdate(BaseModel):
     """Payload to update a schedule."""
 
-    job_type: str | None = Field(None, pattern="^(check|process)$")
+    job_type: str | None = Field(None, pattern="^(check|process|digest)$")
     cron_expression: CronExpression | None = None
     enabled: bool | None = None
 
@@ -242,7 +242,7 @@ async def delete_schedule(
 
 
 async def _run_job_now(container: ContainerDep, job_type: str) -> None:
-    """Background helper to run check or process once."""
+    """Background helper to run a job once."""
     outcome = await container.run_job_use_case.execute(job_type)
     if outcome.success:
         logger.info("Run-now job completed", extra={"job_type": job_type})

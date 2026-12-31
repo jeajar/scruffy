@@ -131,7 +131,7 @@ export const getMediaList = () =>
 
 // --- Admin Schedules ---
 
-export type JobType = "check" | "process";
+export type JobType = "check" | "process" | "digest";
 
 export interface Schedule {
   id: number;
@@ -179,6 +179,33 @@ export const runScheduleNow = (id: number) =>
     { method: "POST" }
   );
 
+// --- Digest ---
+
+/** With the token of an email link, or without one for the signed-in user. */
+const subscriptionPath = (token?: string) =>
+  `/api/digest/subscription${token === undefined ? "" : `?token=${encodeURIComponent(token)}`}`;
+
+export const getDigestSubscription = (token?: string) =>
+  request<{ subscribed: boolean }>(
+    subscriptionPath(token),
+    "Failed to load your subscription"
+  );
+
+export const setDigestSubscription = (subscribed: boolean, token?: string) =>
+  request<{ subscribed: boolean }>(
+    subscriptionPath(token),
+    "Failed to change your subscription",
+    { method: "PUT", body: { subscribed } }
+  );
+
+/** Emails the current digest to the signed-in admin only. */
+export const previewDigest = () =>
+  request<{ sent: boolean; email: string }>(
+    "/api/admin/digest/preview",
+    "Failed to send the preview",
+    { method: "POST" }
+  );
+
 // --- Admin Job Runs ---
 
 export interface JobRunSummaryReminder {
@@ -203,6 +230,10 @@ export interface JobRunSummary {
   reminders?: JobRunSummaryReminder[];
   items_checked?: number;
   needing_attention?: number;
+  /** Digest only: how many titles it listed, and how many people got it. */
+  leaving?: number;
+  deleted?: number;
+  sent?: number;
 }
 
 export interface JobRun {

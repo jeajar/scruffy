@@ -1,3 +1,4 @@
+{% block content %}
 {{ media.title }}
 {% if season_label %}
 {{ season_label }}
@@ -26,6 +27,7 @@ Not done with it? Request it again:
 {% endif %}
 You're getting this because you requested it.
 {% endif %}
+{% endblock %}
 
 "{{ quote }}"
 - Scruffy, the Janitor

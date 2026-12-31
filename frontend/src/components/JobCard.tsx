@@ -1,17 +1,23 @@
 import { useState } from "react";
-import { Pencil, Play } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { Mail, Pencil, Play } from "lucide-react";
 import { RunBadge } from "@/components/JobRunCard";
 import { ScheduleDialog } from "@/components/ScheduleDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useJobRuns, useRunJob } from "@/hooks/useJobRuns";
-import type { JobType, Schedule } from "@/lib/api";
+import { previewDigest, type JobType, type Schedule } from "@/lib/api";
 import { JOBS, SCHEDULE_PRESETS } from "@/lib/jobs";
-import { formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime } from "@/lib/utils";
 
-const CONFIRM_CLEAN_UP =
-  "Run the clean-up now? This sends reminders and deletes all media that is due for deletion.";
+/** Asked before running a job that has effects. */
+const CONFIRM: Partial<Record<JobType, string>> = {
+  process:
+    "Run the clean-up now? This sends reminders and deletes all media that is due for deletion.",
+  digest:
+    "Send the digest now? This emails every subscriber. The next digest will only list deletions from now on.",
+};
 
 export function JobCard({
   jobType,
@@ -39,7 +45,7 @@ export function JobCard({
           <dt className="text-gray-400">Schedule</dt>
           <dd className="flex min-h-6 flex-wrap items-center gap-2 font-medium text-gray-100">
             {schedule
-              ? (SCHEDULE_PRESETS[schedule.cron_expression] ?? (
+              ? (SCHEDULE_PRESETS[jobType][schedule.cron_expression] ?? (
                   <code className="wrap-anywhere">
                     {schedule.cron_expression}
                   </code>
@@ -83,7 +89,8 @@ export function JobCard({
             className="h-10"
             disabled={run.isPending}
             onClick={() => {
-              if (jobType === "check" || confirm(CONFIRM_CLEAN_UP)) {
+              const question = CONFIRM[jobType];
+              if (!question || confirm(question)) {
                 run.mutate(schedule);
               }
             }}
@@ -100,6 +107,7 @@ export function JobCard({
           <Pencil aria-hidden />
           {schedule ? "Edit" : "Set schedule"}
         </Button>
+        {schedule && jobType === "digest" && <PreviewButton />}
       </div>
 
       {editing && (
@@ -110,5 +118,35 @@ export function JobCard({
         />
       )}
     </section>
+  );
+}
+
+function PreviewButton() {
+  const preview = useMutation({ mutationFn: previewDigest });
+  return (
+    <>
+      <Button
+        variant="outline"
+        className="h-10 border-gray-600"
+        disabled={preview.isPending}
+        onClick={() => preview.mutate()}
+      >
+        <Mail aria-hidden />
+        {preview.isPending ? "Sending..." : "Send me a preview"}
+      </Button>
+      <p
+        role="status"
+        className={cn(
+          "w-full text-sm wrap-anywhere empty:hidden",
+          preview.error ? "text-red-400" : "text-gray-300"
+        )}
+      >
+        {preview.error?.message ??
+          (preview.data &&
+            (preview.data.sent
+              ? `Sent to ${preview.data.email}`
+              : "Nothing to send right now"))}
+      </p>
+    </>
   );
 }

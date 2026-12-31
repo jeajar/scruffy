@@ -13,7 +13,9 @@ def _use_case(process, on_media_changed=None):
     check.execute_with_retention = AsyncMock(return_value=[])
     process_use_case = Mock()
     process_use_case.execute = process
-    return RunJobUseCase(check, process_use_case, Mock(), Mock(), on_media_changed)
+    return RunJobUseCase(
+        check, process_use_case, Mock(), Mock(), Mock(), on_media_changed
+    )
 
 
 @pytest.mark.asyncio
@@ -60,6 +62,21 @@ async def test_process_runs_do_not_overlap():
     await asyncio.gather(use_case.execute("process"), use_case.execute("process"))
 
     assert peak == 1
+
+
+@pytest.mark.asyncio
+async def test_digest_is_recorded():
+    use_case = _use_case(AsyncMock())
+    summary = {"sent": 2, "failures": []}
+    use_case.digest_use_case.execute = AsyncMock(return_value=summary)
+
+    outcome = await use_case.execute("digest")
+
+    assert outcome.success is True
+    use_case.process_use_case.execute.assert_not_called()
+    use_case.job_run_repository.add.assert_called_once_with(
+        "digest", True, None, summary
+    )
 
 
 @pytest.mark.asyncio

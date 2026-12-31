@@ -1,6 +1,7 @@
 """Gateway adapter for Seerr API."""
 
 import logging
+from collections.abc import AsyncIterator
 
 from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.interface_adapters.gateways.poster import (
@@ -15,16 +16,20 @@ from scruffy.interface_adapters.interfaces.http_client_interface import (
 from scruffy.interface_adapters.interfaces.settings_provider_interface import (
     ISettingsProvider,
 )
+from scruffy.use_cases.dtos.digest_dto import UserDTO
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 from scruffy.use_cases.dtos.request_dto import RequestDTO
 from scruffy.use_cases.interfaces.request_repository_interface import (
     RequestRepositoryInterface,
 )
+from scruffy.use_cases.interfaces.user_repository_interface import (
+    UserRepositoryInterface,
+)
 
 logger = logging.getLogger(__name__)
 
 
-class SeerrGateway(RequestRepositoryInterface):
+class SeerrGateway(RequestRepositoryInterface, UserRepositoryInterface):
     """Adapter for Seerr API."""
 
     def __init__(
@@ -180,13 +185,8 @@ class SeerrGateway(RequestRepositoryInterface):
         logger.debug("Got request count", extra={"count": count})
         return count
 
-    async def user_imported_by_plex_id(self, plex_user_id: int) -> bool:
-        """
-        Check if a Plex user is imported in Seerr (has access to our server).
-
-        Returns True if a user with the given plexId exists in Seerr, False otherwise.
-        Raises on Seerr API/connection errors so callers can fail closed.
-        """
+    async def _users(self) -> AsyncIterator[dict]:
+        """Every Seerr user, fetched a page at a time."""
         base_url, headers = self._get_config()
         take = 100
         skip = 0
@@ -202,25 +202,37 @@ class SeerrGateway(RequestRepositoryInterface):
             else:
                 results = response.get("results", [])
             for user in results:
-                if user.get("plexId") == plex_user_id:
-                    logger.debug(
-                        "Plex user found in Seerr",
-                        extra={"plex_user_id": plex_user_id},
-                    )
-                    return True
-            result_count = len(results)
-            if result_count < take:
-                break
-            if isinstance(response, list):
-                break
-            page_info = response.get("pageInfo", {})
+                yield user
+            if len(results) < take or isinstance(response, list):
+                return
             skip += take
-            if skip >= page_info.get("total", skip + result_count):
-                break
-        logger.debug(
-            "Plex user not found in Seerr",
-            extra={"plex_user_id": plex_user_id},
-        )
+            total = response.get("pageInfo", {}).get("total")
+            if total is not None and skip >= total:
+                return
+
+    async def list_users(self) -> list[UserDTO]:
+        """Everyone with an email address."""
+        users = [user async for user in self._users()]
+        # Seerr leaves the field out for keys that may not manage users
+        if users and not any("email" in user for user in users):
+            raise RuntimeError("The Seerr API key cannot read user emails")
+        return [
+            UserDTO(id=user["id"], email=user["email"])
+            for user in users
+            # Accounts without an address have their username there
+            if "@" in (user.get("email") or "")
+        ]
+
+    async def user_imported_by_plex_id(self, plex_user_id: int) -> bool:
+        """
+        Check if a Plex user is imported in Seerr (has access to our server).
+
+        Returns True if a user with the given plexId exists in Seerr, False otherwise.
+        Raises on Seerr API/connection errors so callers can fail closed.
+        """
+        async for user in self._users():
+            if user.get("plexId") == plex_user_id:
+                return True
         return False
 
     async def get_user_by_plex_id(self, plex_user_id: int) -> dict | None:
@@ -231,43 +243,17 @@ class SeerrGateway(RequestRepositoryInterface):
         Used to check admin/role from Seerr (e.g. permissions & ADMIN).
         Returns None when Seerr is unreachable (connection/timeout errors).
         """
-        base_url, headers = self._get_config()
-        take = 100
-        skip = 0
         try:
-            while True:
-                response = await self.http_client.get(
-                    f"{base_url}/api/v1/user",
-                    headers=headers,
-                    params={"take": take, "skip": skip},
-                )
-                if isinstance(response, list):
-                    results = response
-                else:
-                    results = response.get("results", [])
-                for user in results:
-                    if user.get("plexId") == plex_user_id:
-                        logger.debug(
-                            "Seerr user found by Plex ID",
-                            extra={"plex_user_id": plex_user_id},
-                        )
-                        return user
-                result_count = len(results)
-                if result_count < take:
-                    break
-                if isinstance(response, list):
-                    break
-                page_info = response.get("pageInfo", {})
-                skip += take
-                if skip >= page_info.get("total", skip + result_count):
-                    break
+            async for user in self._users():
+                if user.get("plexId") == plex_user_id:
+                    return user
             return None
         except HttpRequestError as e:
             logger.warning(
                 "Seerr unreachable when resolving user by Plex ID",
                 extra={
                     "plex_user_id": plex_user_id,
-                    "base_url": base_url,
+                    "base_url": self._get_config()[0],
                     "error": str(e),
                 },
             )

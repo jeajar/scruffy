@@ -10,7 +10,7 @@ import {
 import { Checkbox, Field } from "@/components/ui/field";
 import { useEditSchedule } from "@/hooks/useSchedules";
 import type { JobType, Schedule } from "@/lib/api";
-import { JOBS, SCHEDULE_PRESETS } from "@/lib/jobs";
+import { DEFAULT_SCHEDULE, JOBS, SCHEDULE_PRESETS } from "@/lib/jobs";
 
 const CUSTOM = "custom";
 
@@ -26,8 +26,11 @@ export function ScheduleDialog({
 }) {
   const selectId = useId();
   const { save, remove } = useEditSchedule(jobType, schedule);
-  const [cron, setCron] = useState(schedule?.cron_expression ?? "0 4 * * *");
-  const [isCustom, setIsCustom] = useState(!(cron in SCHEDULE_PRESETS));
+  const presets = SCHEDULE_PRESETS[jobType];
+  const [cron, setCron] = useState(
+    schedule?.cron_expression ?? DEFAULT_SCHEDULE[jobType]
+  );
+  const [isCustom, setIsCustom] = useState(!(cron in presets));
   const [enabled, setEnabled] = useState(schedule?.enabled ?? true);
 
   const busy = save.isPending || remove.isPending;
@@ -69,7 +72,7 @@ export function ScheduleDialog({
                 if (!custom) setCron(e.target.value);
               }}
             >
-              {Object.entries(SCHEDULE_PRESETS).map(([value, label]) => (
+              {Object.entries(presets).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>

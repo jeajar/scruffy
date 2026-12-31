@@ -1,8 +1,6 @@
 """Authentication module with Plex OAuth support."""
 
 import base64
-import hashlib
-import hmac
 import json
 import logging
 import time
@@ -15,8 +13,11 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import APIKeyCookie, APIKeyHeader
 
 from scruffy.frameworks_and_drivers.api.dependencies import ContainerDep
-from scruffy.frameworks_and_drivers.config.settings import settings
 from scruffy.frameworks_and_drivers.database.settings_store import read_settings
+from scruffy.frameworks_and_drivers.utils.signing import (
+    sign_data,
+    verify_signature,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -87,18 +88,6 @@ class PlexUser:
         return cls(**data)
 
 
-def _sign_data(data: str) -> str:
-    """Sign data with HMAC-SHA256."""
-    key = settings.api_secret_key.encode()
-    return hmac.new(key, data.encode(), hashlib.sha256).hexdigest()
-
-
-def _verify_signature(data: str, signature: str) -> bool:
-    """Verify HMAC signature."""
-    expected = _sign_data(data)
-    return hmac.compare_digest(expected, signature)
-
-
 def create_session_token(user: PlexUser) -> str:
     """Create a signed session token."""
     session_data = {
@@ -107,7 +96,7 @@ def create_session_token(user: PlexUser) -> str:
     }
     data_json = json.dumps(session_data, separators=(",", ":"))
     encoded = base64.urlsafe_b64encode(data_json.encode()).decode()
-    signature = _sign_data(data_json)
+    signature = sign_data(data_json)
     return f"{encoded}.{signature}"
 
 
@@ -121,7 +110,7 @@ def verify_session_token(token: str) -> PlexUser | None:
         encoded, signature = parts
         data_json = base64.urlsafe_b64decode(encoded.encode()).decode()
 
-        if not _verify_signature(data_json, signature):
+        if not verify_signature(data_json, signature):
             logger.warning("Invalid session signature")
             return None
 
@@ -140,12 +129,12 @@ def verify_session_token(token: str) -> PlexUser | None:
 
 def sign_pin(pin_id: int) -> str:
     """Proof, kept in a cookie, that this browser started the sign-in for a PIN."""
-    return _sign_data(f"pin:{pin_id}")
+    return sign_data(f"pin:{pin_id}")
 
 
 def verify_pin(pin_id: int, proof: str | None) -> bool:
     """Whether the proof was issued for this PIN."""
-    return proof is not None and _verify_signature(f"pin:{pin_id}", proof)
+    return proof is not None and verify_signature(f"pin:{pin_id}", proof)
 
 
 async def create_plex_pin() -> dict:

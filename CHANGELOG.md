@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-30
+
+### Added
+- A digest: an optional periodic email listing what is leaving the library before the next digest and what was deleted since the last one. Everyone in Seerr with an email address gets it once an admin sets its schedule on the Jobs page (weekly, monthly, or a cron expression). Nothing is sent until then. It needs a Seerr API key that can read user emails, which the main one can.
+- "Send me a preview" on the Jobs page emails the current digest to you only.
+- Digests have an unsubscribe link that works without signing in, and one-click unsubscribe in mail apps when `APP_BASE_URL` uses HTTPS. Reminders are not affected.
+- An "Email preferences" page, in the account menu, to stop or resume the digest.
+- Deletions are kept in the database with their date. Digests do not list deletions from before this version.
+
+### Changed
+- A scheduled job that is up to an hour late, for example on a busy server, now runs instead of being skipped.
+
 ## [0.9.1] - 2026-12-30
 
 ### Added

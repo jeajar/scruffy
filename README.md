@@ -120,7 +120,16 @@ The frontend runs at **http://localhost:5173** and proxies `/api`, `/auth`, and 
 
 **Admin & scheduled jobs**
 
-When the API is running, scheduled jobs (check/process) are stored in the same SQLite DB and run in the background via APScheduler. Admin access is determined by **Seerr**: any user with admin permission in Seerr sees **Jobs** and **Settings** in the header. The **Jobs** page sets when each job runs (a preset or a cron expression, in the server's time zone), runs it on demand, and shows the run history with what was sent or deleted per run. The interface calls the `check` job "Check (dry run)" and the `process` job "Clean up". No env var is required.
+When the API is running, scheduled jobs (check/process/digest) are stored in the same SQLite DB and run in the background via APScheduler. Admin access is determined by **Seerr**: any user with admin permission in Seerr sees **Jobs** and **Settings** in the header. The **Jobs** page sets when each job runs (a preset or a cron expression, in the server's time zone), runs it on demand, and shows the run history with what was sent or deleted per run. The interface calls the `check` job "Check (dry run)" the `process` job "Clean up" and the `digest` job "Digest". No env var is required.
+
+**Digest**
+
+The digest is an optional email to everyone in Seerr with an email address. It lists what is expected to be deleted before the next digest, and what was deleted since the last one. To turn it on, enable email, then set the digest's schedule on the **Jobs** page. "Send me a preview" emails it to you only.
+
+- Set `APP_BASE_URL` to the public address: the unsubscribe link uses it. Mail apps only offer one-click unsubscribe over HTTPS.
+- People can unsubscribe from the email, or under **Email preferences** in the account menu. They still get reminders about their own requests.
+- Changing `API_SECRET_KEY` breaks the unsubscribe links in emails already sent.
+- Keep `API_WORKERS` at 1. Each worker runs its own scheduler, so more would send every digest several times.
 
 If you upgraded from a version before job run summaries and use an existing SQLite DB, add the column so new runs can store summaries: `sqlite3 scruffy.db "ALTER TABLE jobrunmodel ADD COLUMN summary TEXT;"`
 

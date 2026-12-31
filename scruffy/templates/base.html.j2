@@ -23,6 +23,7 @@
 <body style="margin:0;padding:0;background-color:#16162a;">
   {# Inbox preview line #}
   <div style="display:none;max-height:0;overflow:hidden;">
+    {% block preview %}
     {% if not reminder %}
     {{ "You can request it again in Seerr." if seerr_url else "Scruffy cleaned it up." }}
     {% elif extended %}
@@ -32,6 +33,7 @@
     {% else %}
     {{ days_left }} {{ "day" if days_left == 1 else "days" }} left.
     {% endif %}
+    {% endblock %}
   </div>
   <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="#16162a" style="background-color:#16162a;">
     <tr>
@@ -50,6 +52,7 @@
           </tr>
           <tr>
             <td bgcolor="#1a1a2e" style="padding:20px;border:1px solid #374151;border-radius:12px;background-color:#1a1a2e;">
+              {% block content %}
               <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
                 <tr>
                   {% if media.poster %}
@@ -85,11 +88,14 @@
                   </td>
                 </tr>
               </table>
+              {% endblock %}
             </td>
           </tr>
           <tr>
             <td style="padding:16px 4px 0;color:#9ca3af;font-size:13px;line-height:20px;">
+              {% block reason %}
               <p style="margin:0 0 12px;">You're getting this because you requested it.{% if available_since %} It has been available since {{ available_since }}.{% endif %}</p>
+              {% endblock %}
               <p style="margin:0;font-style:italic;">"{{ quote }}"</p>
               <p style="margin:0;">- Scruffy, the Janitor</p>
             </td>
