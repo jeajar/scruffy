@@ -16,7 +16,6 @@ import {
   updateEmailPreferences,
   type EmailKind,
 } from "@/lib/api";
-import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/settings")({
   component: SettingsPage,
@@ -104,23 +103,13 @@ function Preferences() {
             onChange={(checked) => save.mutate({ [kind]: checked })}
           />
           <p className="ml-6 text-sm text-gray-400">{help}</p>
-          {kind === "reminder" && !shown.reminder && (
-            <p role="status" className="ml-6 mt-1 text-sm text-yellow-300">
-              Your requests will be deleted on their date without warning. You
-              can still see the dates and extend them on the Requests page.
-            </p>
-          )}
         </div>
       ))}
-      <p
-        role={save.error ? "alert" : "status"}
-        className={cn(
-          "text-sm empty:hidden",
-          save.error ? "text-red-400" : "text-gray-400"
-        )}
-      >
-        {save.error?.message ?? (save.isSuccess && "Saved")}
-      </p>
+      {save.error && (
+        <p role="alert" className="text-sm text-red-400">
+          {save.error.message}
+        </p>
+      )}
     </fieldset>
   );
 }

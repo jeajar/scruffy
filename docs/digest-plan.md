@@ -109,7 +109,7 @@ Examples, with a digest every Monday at 8:00:
 - `JobType` gains `digest`; a third card on the Jobs page. Presets become per job, since hourly makes no sense for a digest.
 - "Run now" confirmation says it emails every subscriber. "Send me a preview" sits next to it, shown once a schedule exists.
 - `describeRun`: "3 leaving · 5 deleted · 12 emails sent", or "Nothing to send".
-- `/settings`: a checkbox each for reminders, deletion notices and the digest, with a warning when reminders are off. Linked from the account menu on desktop and from the phone menu.
+- `/settings`: a checkbox each for reminders, deletion notices and the digest. Linked from the account menu on desktop and from the phone menu.
 - `/unsubscribe`: confirm, done with "Subscribe again", and invalid link. Works signed out.
 - Tests for `describeRun` and the presets.
 
