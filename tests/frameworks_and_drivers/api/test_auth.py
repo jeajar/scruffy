@@ -122,7 +122,7 @@ class TestSessionToken:
     @pytest.fixture
     def mock_settings(self):
         """Mock settings with a secret key."""
-        with patch("scruffy.frameworks_and_drivers.api.auth.settings") as mock:
+        with patch("scruffy.frameworks_and_drivers.utils.signing.settings") as mock:
             mock.api_secret_key = "test-secret-key-for-signing"
             yield mock
 

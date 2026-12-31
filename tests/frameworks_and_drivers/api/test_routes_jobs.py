@@ -80,7 +80,7 @@ def app_with_jobs_db(mock_container):
                     mock_settings.api_enabled = True
                     mock_settings.cors_origins = None
                     mock_container.run_job_use_case = RunJobUseCase(
-                        Mock(), Mock(), Mock(), JobRunStore(get_engine())
+                        Mock(), Mock(), Mock(), Mock(), JobRunStore(get_engine())
                     )
                     app = create_app()
                     app.state.container = mock_container

@@ -286,3 +286,29 @@ def test_extension_calls_for_a_second_reminder(
     )
 
     assert result.notified is notified
+
+
+@pytest.mark.parametrize(
+    ("age", "reminded", "extended", "verdict", "days_left"),
+    [
+        (25, None, None, Verdict.REMIND, 5),
+        (30, None, None, Verdict.DELETE, 0),  # on schedule, without a reminder
+        (100, None, None, Verdict.DELETE, 0),
+        (100, 2, None, Verdict.REMIND, 5),  # a date was already emailed
+        (100, 7, None, Verdict.DELETE, 0),
+        (100, 2, 1, Verdict.REMIND, 12),  # and then extended by 7 days
+        (100, 14, 13, Verdict.DELETE, 0),  # no second reminder to wait for
+        (100, None, 1, Verdict.REMIND, 13),  # extended while overdue
+    ],
+)
+def test_notice_waived(retention_policy, age, reminded, extended, verdict, days_left):
+    """Without reminders media goes on time, but never before a promised date."""
+    result = RetentionCalculator(retention_policy).evaluate(
+        _media(age),
+        extension_days=7 if extended is not None else 0,
+        extended_at=_days_ago(extended),
+        notice_waived=True,
+        notice_sent_at=_days_ago(reminded),
+    )
+
+    assert (result.verdict, result.days_left) == (verdict, days_left)

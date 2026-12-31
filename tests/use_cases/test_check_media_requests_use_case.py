@@ -1,7 +1,7 @@
 """Tests for CheckMediaRequestsUseCase."""
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -360,3 +360,44 @@ async def test_list_requests_keeps_processing_apart(
     assert listed.processing[2].media.title == "From Seerr"
     assert [f["request_id"] for f in listed.failures] == [4]
     assert await use_case.execute_with_retention(calculator) == []
+
+
+@pytest.mark.asyncio
+async def test_deletion_does_not_wait_for_reminders_turned_off(
+    mock_request_repository,
+    mock_media_repository,
+    mock_reminder_repository,
+    mock_notification_service,
+    mock_email_opt_outs,
+    retention_policy,
+    sample_request_dto_movie,
+    sample_media_info_dto,
+):
+    """Overdue media waits for a reminder, unless the requester wants none."""
+    overdue = replace(
+        sample_media_info_dto, available_since=datetime.now(UTC) - timedelta(days=60)
+    )
+    mock_request_repository.get_requests = AsyncMock(
+        return_value=[
+            sample_request_dto_movie,
+            replace(sample_request_dto_movie, request_id=2, user_id=2),
+        ]
+    )
+    mock_media_repository.get_media = AsyncMock(return_value=overdue)
+    mock_reminder_repository.get_reminder_dates.return_value = {}
+    mock_notification_service.is_enabled.return_value = True
+    mock_email_opt_outs.opted_out.return_value = {2}
+    use_case = CheckMediaRequestsUseCase(
+        mock_request_repository,
+        mock_media_repository,
+        None,
+        mock_reminder_repository,
+        mock_notification_service,
+        mock_email_opt_outs,
+    )
+
+    results = await use_case.execute_with_retention(
+        RetentionCalculator(retention_policy)
+    )
+
+    assert [r.retention.delete for r in results] == [False, True]

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from scruffy.domain.services.retention_calculator import RetentionCalculator
+from scruffy.domain.value_objects.email_kind import EmailKind
 from scruffy.domain.value_objects.media_status import MediaStatus
 from scruffy.use_cases.dtos.media_check_result_dto import (
     MediaCheckResultDTO,
@@ -15,6 +16,9 @@ from scruffy.use_cases.dtos.media_check_result_dto import (
 )
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 from scruffy.use_cases.dtos.request_dto import RequestDTO
+from scruffy.use_cases.interfaces.email_opt_out_repository_interface import (
+    EmailOptOutRepositoryInterface,
+)
 from scruffy.use_cases.interfaces.extension_repository_interface import (
     ExtensionRepositoryInterface,
 )
@@ -74,6 +78,7 @@ class CheckMediaRequestsUseCase:
         extension_repository: ExtensionRepositoryInterface | None = None,
         reminder_repository: ReminderRepositoryInterface | None = None,
         notification_service: NotificationServiceInterface | None = None,
+        email_opt_outs: EmailOptOutRepositoryInterface | None = None,
     ):
         """Initialize with required repositories."""
         self.request_repository = request_repository
@@ -81,6 +86,7 @@ class CheckMediaRequestsUseCase:
         self.extension_repository = extension_repository
         self.reminder_repository = reminder_repository
         self.notification_service = notification_service
+        self.email_opt_outs = email_opt_outs
         logger.debug("Initialized CheckMediaRequestsUseCase")
 
     async def execute_with_retention(
@@ -203,15 +209,23 @@ class CheckMediaRequestsUseCase:
             and await asyncio.to_thread(self.notification_service.is_enabled)
         )
 
+        no_reminders: set[int] = set()
+        if notices_enabled and self.email_opt_outs is not None:
+            no_reminders = await asyncio.to_thread(
+                self.email_opt_outs.opted_out, EmailKind.REMINDER
+            )
         final_result = []
         for req, media_dto in available:
             media = map_media_dto_to_entity(media_dto)
             is_extended = req.request_id in extended
+            notices = notices_enabled and bool(req.user_email)
+            waived = req.user_id in no_reminders
             retention = retention_calculator.evaluate(
                 media,
                 extension_days=extension_days if is_extended else 0,
                 extended_at=extended.get(req.request_id),
-                notice_required=notices_enabled and bool(req.user_email),
+                notice_required=notices and not waived,
+                notice_waived=notices and waived,
                 notice_sent_at=sent_at.get(req.request_id),
             )
             logger.debug(

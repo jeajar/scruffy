@@ -9,6 +9,8 @@ from scruffy.frameworks_and_drivers.config.settings import settings
 
 # Imported so create_all sees every table, whoever asks for the engine first
 from scruffy.frameworks_and_drivers.database import (  # noqa: F401
+    digest_models,
+    email_opt_out_model,
     extension_model,
     job_run_model,
     pending_deletion_model,

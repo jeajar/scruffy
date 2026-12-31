@@ -10,6 +10,8 @@ from fastapi_mail import MultipartSubtypeEnum
 
 from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.frameworks_and_drivers.email.fastmail_client import FastMailClient
+from scruffy.frameworks_and_drivers.utils.signing import digest_token
+from scruffy.use_cases.dtos.digest_dto import DigestDTO, DigestItemDTO, UserDTO
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 
 
@@ -153,6 +155,7 @@ class TestFastMailClientSendMethods:
             assert "5 more days" in body
             assert "http://test.example.com/extend?request_id=123" in body
             assert "available since December 7, 2026" in body
+            assert "http://test.example.com/settings" in body
 
     @pytest.mark.asyncio
     async def test_reminder_singular_day(self, send):
@@ -208,6 +211,7 @@ class TestFastMailClientSendMethods:
         assert message.subject == "Test Movie was deleted"
         for body in (message.body, message.alternative_body):
             assert "http://seerr.example.com/movie/278" in body
+            assert "http://test.example.com/settings" in body
             assert "/extend" not in body
 
     @pytest.mark.asyncio
@@ -239,6 +243,61 @@ class TestFastMailClientSendMethods:
         await client.send_reminder_notice("test@test.com", _media(), 7, 1)
 
         mock_fastmail.send_message.assert_not_called()
+
+
+def _item(title="Heat", seasons=(), email="other@test.com", poster="http://p/x.jpg"):
+    return DigestItemDTO(title, list(seasons), poster, date(2027, 1, 7), email)
+
+
+async def _send_digest(mock_fastmail, leaving=(), deleted=()):
+    await FastMailClient().send_digest(
+        UserDTO(5, "me@test.com"),
+        DigestDTO(date(2026, 12, 28), date(2027, 1, 11), list(leaving), list(deleted)),
+    )
+    return mock_fastmail.send_message.call_args[0][0]
+
+
+class TestDigest:
+    @pytest.mark.asyncio
+    async def test_both_sections(self, mock_settings, mock_fastmail):
+        mock_settings.app_base_url = "https://scruffy.example.com/"
+        message = await _send_digest(
+            mock_fastmail,
+            leaving=[_item(email="ME@test.com")],
+            deleted=[_item("The Wire", [1, 2]), _item("<b>Up</b>", poster="")],
+        )
+
+        url = f"https://scruffy.example.com/unsubscribe?token={digest_token(5)}"
+        assert message.subject == "Scruffy's digest: 1 leaving, 2 deleted"
+        assert [str(r.email) for r in message.recipients] == ["me@test.com"]
+        assert message.headers == {
+            "List-Unsubscribe": f"<{url}>",
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        }
+        for body in (message.body, message.alternative_body):
+            assert "Leaving by January 11" in body
+            assert "On or after January 7" in body
+            assert "Deleted since December 28" in body
+            assert "Seasons 1, 2" in body
+            assert body.lower().count("your request") == 1
+            assert url in body
+            assert "other@test.com" not in body
+        assert "<b>Up" not in message.body
+        assert 'src=""' not in message.body
+
+    @pytest.mark.asyncio
+    async def test_long_and_empty_sections(self, mock_settings, mock_fastmail):
+        message = await _send_digest(
+            mock_fastmail, deleted=[_item(f"Film #{i}#") for i in range(30)]
+        )
+
+        assert message.subject == "Scruffy's digest: 30 deleted"
+        assert message.headers is None  # not HTTPS
+        for body in (message.body, message.alternative_body):
+            assert "Leaving" not in body
+            assert "Film #24#" in body
+            assert "Film #25#" not in body
+            assert "and 5 more" in body
 
 
 class TestFastMailClientTemplatePath:

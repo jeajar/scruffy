@@ -71,6 +71,7 @@ class RetentionCalculator:
         *,
         extended_at: datetime | None = None,
         notice_required: bool = False,
+        notice_waived: bool = False,
         notice_sent_at: datetime | None = None,
     ) -> RetentionResult:
         """
@@ -80,6 +81,10 @@ class RetentionCalculator:
         media is only deleted once a full reminder window has passed since
         notice_sent_at, however overdue it already is. An extension granted
         after the notice calls for a second one near the new date.
+
+        When notice_waived instead, no reminder will be sent and media is
+        deleted without one, but not before a date already promised by an
+        earlier notice or an extension.
         """
         if not media.is_available() or media.available_since is None:
             return RetentionResult(Verdict.KEEP)
@@ -100,12 +105,12 @@ class RetentionCalculator:
         if not policy.should_remind(available_since):
             return RetentionResult(Verdict.KEEP, days_left, notified)
 
-        if notice_required:
+        if notice_required or notice_waived:
             today = datetime.now(UTC).date()
             # Calendar days, so a run a few seconds early does not add a day.
-            notice_ends = (
-                notice_sent_at.date() if notice_sent_at else today
-            ) + timedelta(days=policy.reminder_days)
+            notice_ends = notice_sent_at.date() if notice_sent_at else today
+            if notified or not notice_waived:
+                notice_ends += timedelta(days=policy.reminder_days)
             # The shifted date above already counts an extension. It also has
             # to lengthen the notice window if it was granted after the
             # reminder, or once the media was already overdue.
@@ -128,7 +133,11 @@ class RetentionCalculator:
 
             # The extension made that reminder's date wrong, so a new one is
             # due, with its own full window.
-            if extended_since_notice and days_left <= policy.reminder_days:
+            if (
+                notice_required
+                and extended_since_notice
+                and days_left <= policy.reminder_days
+            ):
                 notified = False
                 days_left = policy.reminder_days
 

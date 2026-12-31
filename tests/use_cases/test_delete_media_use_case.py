@@ -7,12 +7,16 @@ import pytest
 
 from scruffy.domain.entities.media import Media
 from scruffy.domain.entities.media_request import MediaRequest
+from scruffy.domain.value_objects.email_kind import EmailKind
 from scruffy.domain.value_objects.media_status import MediaStatus
 from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.domain.value_objects.request_status import RequestStatus
 from scruffy.use_cases.delete_media_use_case import DeleteMediaUseCase
 from scruffy.use_cases.dtos.pending_deletion_dto import PendingDeletionDTO
 from scruffy.use_cases.dtos.request_dto import RequestDTO
+from scruffy.use_cases.interfaces.deletion_log_repository_interface import (
+    DeletionLogRepositoryInterface,
+)
 from scruffy.use_cases.interfaces.media_repository_interface import (
     MediaNotFoundError,
 )
@@ -22,13 +26,20 @@ from scruffy.use_cases.interfaces.pending_deletion_repository_interface import (
 
 
 @pytest.fixture
-def use_case(mock_media_repository, mock_request_repository, mock_notification_service):
+def use_case(
+    mock_media_repository,
+    mock_request_repository,
+    mock_notification_service,
+    mock_email_opt_outs,
+):
     """Create DeleteMediaUseCase instance."""
     return DeleteMediaUseCase(
         mock_media_repository,
         mock_request_repository,
         mock_notification_service,
         Mock(spec=PendingDeletionRepositoryInterface),
+        Mock(spec=DeletionLogRepositoryInterface),
+        mock_email_opt_outs,
     )
 
 
@@ -298,3 +309,40 @@ async def test_expiring_one_request_keeps_the_shows_other_requests(use_case):
     await use_case.execute(expired, show)
 
     assert requests == {2: [3]}
+
+
+@pytest.mark.asyncio
+async def test_deletion_is_logged_before_it_stops_being_pending(
+    use_case, sample_request, sample_media
+):
+    """If logging fails, the deletion stays pending and is finished next run."""
+    use_case.media_repository.delete_media = AsyncMock()
+    use_case.request_repository.delete_request = AsyncMock()
+    use_case.deletion_log.add.side_effect = OSError("disk full")
+
+    with pytest.raises(OSError):
+        await use_case.execute(sample_request, sample_media)
+
+    use_case.pending_repository.remove.assert_not_called()
+
+    use_case.deletion_log.add.side_effect = None
+    await use_case.execute(sample_request, sample_media)
+
+    assert use_case.deletion_log.add.call_args[0][0].title == "Test Movie"
+    use_case.pending_repository.remove.assert_called_once_with(1)
+
+
+@pytest.mark.asyncio
+async def test_no_notice_for_someone_who_turned_them_off(
+    use_case, sample_request, sample_media
+):
+    """The media still goes, and it does not count as a failed notice."""
+    use_case.media_repository.delete_media = AsyncMock()
+    use_case.request_repository.delete_request = AsyncMock()
+    use_case.email_opt_outs.opted_out.return_value = {sample_request.user_id}
+
+    assert await use_case.execute(sample_request, sample_media) is True
+
+    use_case.email_opt_outs.opted_out.assert_called_once_with(EmailKind.DELETION)
+    use_case.media_repository.delete_media.assert_awaited_once()
+    use_case.notification_service.send_deletion_notice.assert_not_called()

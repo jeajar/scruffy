@@ -1,6 +1,7 @@
-"""Background scheduler for scheduled check/process jobs."""
+"""Background scheduler for scheduled jobs."""
 
 import logging
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -27,9 +28,31 @@ def _make_job_runner(app: "FastAPI", job_type: str):
     return _run
 
 
+def next_digest_times() -> tuple[datetime, datetime] | None:
+    """The next two times a digest is due, in local time.
+
+    Counts a disabled schedule too, for digests sent by hand.
+    """
+    with Session(get_engine()) as session:
+        cron = session.exec(
+            select(ScheduleJobModel.cron_expression).where(
+                ScheduleJobModel.job_type == "digest"
+            )
+        ).first()
+    if cron is None:
+        return None
+    trigger = CronTrigger.from_crontab(cron)
+    # A minute ahead, so a run that starts early does not find itself
+    soon = datetime.now().astimezone() + timedelta(minutes=1)
+    upcoming = trigger.get_next_fire_time(None, soon)
+    following = upcoming and trigger.get_next_fire_time(upcoming, upcoming)
+    return (upcoming, following) if upcoming and following else None
+
+
 def start_scheduler(app: "FastAPI") -> None:
     """Create scheduler, load jobs from DB, start. Store scheduler on app.state.scheduler."""
-    scheduler = AsyncIOScheduler()
+    # The default grace of a second lets a busy server skip a monthly job
+    scheduler = AsyncIOScheduler(job_defaults={"misfire_grace_time": 3600})
     engine = get_engine()
 
     with Session(engine) as session:

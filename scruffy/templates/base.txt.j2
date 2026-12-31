@@ -1,3 +1,4 @@
+{% block content %}
 {{ media.title }}
 {% if season_label %}
 {{ season_label }}
@@ -16,6 +17,8 @@ Need more time? Get {{ extension_days }} more {{ "day" if extension_days == 1 el
 {% endif %}
 You're getting this because you requested it.{% if available_since %} It has been available since {{ available_since }}.{% endif %}
 
+Choose which emails you get: {{ preferences_url }}
+
 {% else %}
 Scruffy's deleted {{ season_label or "this" }}. Mh-hmm.
 
@@ -25,7 +28,9 @@ Not done with it? Request it again:
 
 {% endif %}
 You're getting this because you requested it.
+Choose which emails you get: {{ preferences_url }}
 {% endif %}
+{% endblock %}
 
 "{{ quote }}"
 - Scruffy, the Janitor

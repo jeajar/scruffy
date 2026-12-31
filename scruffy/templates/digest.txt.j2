@@ -1,0 +1,21 @@
+{% extends "base.txt.j2" %}
+{% block content %}
+{% for section in sections %}
+{{ section.heading }}
+
+{% for row in section.rows %}
+- {{ row.title }}{% if row.season_label %} ({{ row.season_label }}){% endif %}: {{ row.when }}{% if row.mine %} (your request){% endif %}
+
+{% endfor %}
+{% if section.more %}
+and {{ section.more }} more
+{% endif %}
+
+{% endfor %}
+See all requests:
+{{ app_url }}
+
+You're getting this because you have access to this library.
+Unsubscribe from the digest (this doesn't change your other emails):
+{{ unsubscribe_url }}
+{% endblock %}

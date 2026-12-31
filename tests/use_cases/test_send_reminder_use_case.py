@@ -7,6 +7,7 @@ import pytest
 
 from scruffy.domain.entities.media import Media
 from scruffy.domain.entities.media_request import MediaRequest
+from scruffy.domain.value_objects.email_kind import EmailKind
 from scruffy.domain.value_objects.media_status import MediaStatus
 from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.domain.value_objects.request_status import RequestStatus
@@ -14,9 +15,11 @@ from scruffy.use_cases.send_reminder_use_case import SendReminderUseCase
 
 
 @pytest.fixture
-def use_case(mock_reminder_repository, mock_notification_service):
+def use_case(mock_reminder_repository, mock_notification_service, mock_email_opt_outs):
     """Create SendReminderUseCase instance."""
-    return SendReminderUseCase(mock_reminder_repository, mock_notification_service)
+    return SendReminderUseCase(
+        mock_reminder_repository, mock_notification_service, mock_email_opt_outs
+    )
 
 
 @pytest.fixture
@@ -119,3 +122,16 @@ async def test_execute_records_nothing_when_notices_disabled(
     assert await use_case.execute(sample_request, sample_media, days_left=7) is False
 
     mock_reminder_repository.add_reminder.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_no_reminder_for_someone_who_turned_them_off(
+    use_case, sample_request, sample_media
+):
+    use_case.email_opt_outs.opted_out.return_value = {sample_request.user_id}
+
+    assert await use_case.execute(sample_request, sample_media, 3) is False
+
+    use_case.email_opt_outs.opted_out.assert_called_once_with(EmailKind.REMINDER)
+    use_case.notification_service.send_reminder_notice.assert_not_called()
+    use_case.reminder_repository.add_reminder.assert_not_called()

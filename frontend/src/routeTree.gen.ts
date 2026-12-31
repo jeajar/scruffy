@@ -13,6 +13,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as ExtendRouteImport } from './routes/extend'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminJobsRouteImport } from './routes/admin/jobs'
 import { Route as AdminSchedulesRouteImport } from './routes/admin/schedules'
@@ -42,6 +44,16 @@ const ExtendRoute = ExtendRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UnsubscribeRoute = UnsubscribeRouteImport.update({
+  id: '/unsubscribe',
+  path: '/unsubscribe',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -101,6 +113,8 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteRouteWithChildren
   '/extend': typeof ExtendRoute
   '/login': typeof LoginRouteWithChildren
+  '/settings': typeof SettingsRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/admin/settings': typeof AdminSettingsRouteRouteWithChildren
   '/admin/jobs': typeof AdminJobsRoute
   '/admin/schedules': typeof AdminSchedulesRoute
@@ -116,6 +130,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/extend': typeof ExtendRoute
   '/login': typeof LoginRouteWithChildren
+  '/settings': typeof SettingsRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/admin/jobs': typeof AdminJobsRoute
   '/admin/schedules': typeof AdminSchedulesRoute
   '/login/complete': typeof LoginCompleteRoute
@@ -132,6 +148,8 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteRouteWithChildren
   '/extend': typeof ExtendRoute
   '/login': typeof LoginRouteWithChildren
+  '/settings': typeof SettingsRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/admin/settings': typeof AdminSettingsRouteRouteWithChildren
   '/admin/jobs': typeof AdminJobsRoute
   '/admin/schedules': typeof AdminSchedulesRoute
@@ -150,6 +168,8 @@ export interface FileRouteTypes {
     | '/admin'
     | '/extend'
     | '/login'
+    | '/settings'
+    | '/unsubscribe'
     | '/admin/settings'
     | '/admin/jobs'
     | '/admin/schedules'
@@ -165,6 +185,8 @@ export interface FileRouteTypes {
     | '/'
     | '/extend'
     | '/login'
+    | '/settings'
+    | '/unsubscribe'
     | '/admin/jobs'
     | '/admin/schedules'
     | '/login/complete'
@@ -180,6 +202,8 @@ export interface FileRouteTypes {
     | '/admin'
     | '/extend'
     | '/login'
+    | '/settings'
+    | '/unsubscribe'
     | '/admin/settings'
     | '/admin/jobs'
     | '/admin/schedules'
@@ -197,6 +221,8 @@ export interface RootRouteChildren {
   AdminRouteRoute: typeof AdminRouteRouteWithChildren
   ExtendRoute: typeof ExtendRoute
   LoginRoute: typeof LoginRouteWithChildren
+  SettingsRoute: typeof SettingsRoute
+  UnsubscribeRoute: typeof UnsubscribeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -227,6 +253,20 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/unsubscribe': {
+      id: '/unsubscribe'
+      path: '/unsubscribe'
+      fullPath: '/unsubscribe'
+      preLoaderRoute: typeof UnsubscribeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -354,6 +394,8 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRouteRoute: AdminRouteRouteWithChildren,
   ExtendRoute: ExtendRoute,
   LoginRoute: LoginRouteWithChildren,
+  SettingsRoute: SettingsRoute,
+  UnsubscribeRoute: UnsubscribeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

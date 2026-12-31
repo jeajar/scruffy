@@ -1,6 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Film, ListChecks, LogOut, Menu, Settings, X } from "lucide-react";
+import {
+  Bell,
+  Film,
+  ListChecks,
+  LogOut,
+  Menu,
+  Settings,
+  X,
+} from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,26 +21,27 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/hooks/useAuth";
 
+const navLink =
+  "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-gray-300 transition-colors hover:bg-gray-700 hover:text-white data-[status=active]:bg-gray-700 data-[status=active]:text-white";
+
 function AdminLinks({ onNavigate }: { onNavigate?: () => void }) {
-  const link =
-    "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-gray-300 transition-colors hover:bg-gray-700 hover:text-white data-[status=active]:bg-gray-700 data-[status=active]:text-white";
   return (
     <>
       <Link
         to="/"
         search={{}}
         activeOptions={{ exact: true, includeSearch: false }}
-        className={link}
+        className={navLink}
         onClick={onNavigate}
       >
         <Film className="h-4 w-4" aria-hidden />
         Requests
       </Link>
-      <Link to="/admin/jobs" className={link} onClick={onNavigate}>
+      <Link to="/admin/jobs" className={navLink} onClick={onNavigate}>
         <ListChecks className="h-4 w-4" aria-hidden />
         Jobs
       </Link>
-      <Link to="/admin/settings" className={link} onClick={onNavigate}>
+      <Link to="/admin/settings" className={navLink} onClick={onNavigate}>
         <Settings className="h-4 w-4" aria-hidden />
         Settings
       </Link>
@@ -108,6 +117,15 @@ export function Header() {
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator className="bg-gray-700" />
                     <DropdownMenuItem
+                      asChild
+                      className="cursor-pointer text-gray-300 focus:bg-gray-700 focus:text-white"
+                    >
+                      <Link to="/settings">
+                        <Bell className="mr-2 h-4 w-4" aria-hidden />
+                        Email preferences
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
                       onClick={() => logout()}
                       disabled={isLoggingOut}
                       className="cursor-pointer text-gray-300 focus:bg-gray-700 focus:text-white"
@@ -173,6 +191,14 @@ export function Header() {
                     </p>
                   </div>
                   {isAdmin && <AdminLinks onNavigate={closeMobileMenu} />}
+                  <Link
+                    to="/settings"
+                    className={navLink}
+                    onClick={closeMobileMenu}
+                  >
+                    <Bell className="h-4 w-4" aria-hidden />
+                    Email preferences
+                  </Link>
                   <Button
                     variant="ghost"
                     className="justify-start px-3 text-gray-300 hover:bg-gray-700 hover:text-white"

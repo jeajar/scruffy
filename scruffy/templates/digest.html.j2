@@ -1,0 +1,34 @@
+{% extends "base.html.j2" %}
+{% block preview %}
+    {{ sections[0].rows | map(attribute="title") | join(", ") }}
+{% endblock %}
+{% block content %}
+              {% for section in sections %}
+              <h1 style="margin:{{ "0" if loop.first else "24px" }} 0 4px;color:#ffffff;font-size:20px;line-height:26px;font-weight:700;">{{ section.heading }}</h1>
+              <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
+                {% for row in section.rows %}
+                <tr>
+                  <td width="40" valign="top" style="width:40px;padding:8px 12px 8px 0;">
+                    {% if row.poster %}
+                    <img src="{{ row.poster }}" alt="" width="40" style="display:block;width:40px;height:auto;border:0;border-radius:4px;">
+                    {% endif %}
+                  </td>
+                  <td valign="top" style="padding:8px 0;color:#9ca3af;font-size:13px;line-height:18px;">
+                    <div style="color:#ffffff;font-size:15px;line-height:20px;font-weight:600;">{{ row.title }}</div>
+                    <div>{% if row.season_label %}{{ row.season_label }} &middot; {% endif %}{{ row.when }}</div>
+                    {% if row.mine %}
+                    <div style="padding-top:4px;">{{ badge("Your request", "#304d54", "#f3f4f6") }}</div>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </table>
+              {% if section.more %}
+              <p style="margin:4px 0 0;color:#9ca3af;font-size:13px;line-height:18px;">and {{ section.more }} more</p>
+              {% endif %}
+              {% endfor %}
+              {{ button("See all requests", app_url) }}
+{% endblock %}
+{% block reason %}
+              <p style="margin:0 0 12px;">You're getting this because you have access to this library. <a href="{{ unsubscribe_url }}" style="color:#d1d5db;">Unsubscribe from the digest</a>. This doesn't change your other emails.</p>
+{% endblock %}

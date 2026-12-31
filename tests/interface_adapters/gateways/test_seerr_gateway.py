@@ -319,3 +319,34 @@ def test_tmdb_originals_are_downsized():
     ]
     assert extract_poster_url(images) == "https://image.tmdb.org/t/p/w342/a.jpg"
     assert extract_backdrop_url(images) == "https://other.test/original/b.jpg"
+
+
+@pytest.mark.asyncio
+async def test_list_users_reads_every_page(gateway, base_url):
+    """Accounts without an address are skipped."""
+    first = [{"id": i, "email": f"u{i}@example.com"} for i in range(99)]
+    first.append({"id": 99, "email": "just_a_username"})
+    pages = [
+        {"results": first},
+        {"results": [{"id": 100, "email": "last@example.com"}, {"id": 101}]},
+    ]
+    with respx.mock(base_url=base_url) as respx_mock:
+        respx_mock.get("/api/v1/user").mock(
+            side_effect=[httpx.Response(200, json=page) for page in pages]
+        )
+
+        users = await gateway.list_users()
+
+    assert [user.id for user in users] == [*range(99), 100]
+    assert users[-1].email == "last@example.com"
+
+
+@pytest.mark.asyncio
+async def test_list_users_when_seerr_hides_emails(gateway, base_url):
+    with respx.mock(base_url=base_url) as respx_mock:
+        respx_mock.get("/api/v1/user").mock(
+            return_value=httpx.Response(200, json={"results": [{"id": 1}]})
+        )
+
+        with pytest.raises(RuntimeError, match="cannot read user emails"):
+            await gateway.list_users()

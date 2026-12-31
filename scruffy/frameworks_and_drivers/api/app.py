@@ -126,6 +126,10 @@ def create_app() -> FastAPI:
 
     # Import and include routers
     from scruffy.frameworks_and_drivers.api.routes.auth import router as auth_router
+    from scruffy.frameworks_and_drivers.api.routes.digest import router as digest_router
+    from scruffy.frameworks_and_drivers.api.routes.email_preferences import (
+        router as email_preferences_router,
+    )
     from scruffy.frameworks_and_drivers.api.routes.extensions import (
         router as extensions_router,
     )
@@ -141,6 +145,8 @@ def create_app() -> FastAPI:
     from scruffy.frameworks_and_drivers.api.routes.tasks import router as tasks_router
 
     app.include_router(auth_router)
+    app.include_router(digest_router)
+    app.include_router(email_preferences_router)
     app.include_router(extensions_router)
     app.include_router(health_router)
     app.include_router(jobs_router)

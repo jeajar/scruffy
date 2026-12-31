@@ -54,6 +54,7 @@ def mock_container():
     container.run_job_use_case = RunJobUseCase(
         container.check_media_requests_use_case,
         container.process_media_use_case,
+        Mock(),
         container.retention_calculator,
         Mock(),
     )

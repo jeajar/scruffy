@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { JobRun } from "@/lib/api";
-import { describeRun } from "./jobs.ts";
+import { DEFAULT_SCHEDULE, describeRun, SCHEDULE_PRESETS } from "./jobs.ts";
 
 const run = (changes: Partial<JobRun>): JobRun => ({
   id: 1,
@@ -30,6 +30,22 @@ test("describes what a run did in one line", () => {
     ),
     "1 reminder sent · 2 deleted · 1 failed"
   );
+});
+
+test("describes a digest", () => {
+  const digest = (summary: JobRun["summary"]) =>
+    describeRun(run({ job_type: "digest", summary }));
+  assert.equal(
+    digest({ leaving: 3, deleted: 5, sent: 12, failures: [] }),
+    "3 leaving · 5 deleted · 12 emails sent"
+  );
+  assert.equal(digest({ leaving: 0, deleted: 0, sent: 0 }), "Nothing to send");
+});
+
+test("every default schedule is one of the job's presets", () => {
+  for (const [job, cron] of Object.entries(DEFAULT_SCHEDULE)) {
+    assert.ok(cron in SCHEDULE_PRESETS[job as JobRun["job_type"]]);
+  }
 });
 
 test("describes empty, failed and old runs", () => {

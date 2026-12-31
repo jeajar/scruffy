@@ -2,19 +2,25 @@
 
 import logging
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from sqlmodel import Session
 
 from scruffy.frameworks_and_drivers.api.scheduler import (
     add_job_to_scheduler,
+    next_digest_times,
     remove_job_from_scheduler,
     start_scheduler,
     update_job_in_scheduler,
 )
-from scruffy.frameworks_and_drivers.database.database import reset_engine_for_testing
+from scruffy.frameworks_and_drivers.database.database import (
+    get_engine,
+    reset_engine_for_testing,
+)
 from scruffy.frameworks_and_drivers.database.schedule_model import ScheduleJobModel
 from scruffy.use_cases.run_job_use_case import RunJobUseCase
 
@@ -39,6 +45,7 @@ def mock_container():
     container.run_job_use_case = RunJobUseCase(
         container.check_media_requests_use_case,
         container.process_media_use_case,
+        Mock(),
         container.retention_calculator,
         Mock(),
     )
@@ -237,3 +244,25 @@ class TestSchedulerAddRemoveUpdate:
         assert jobs[0].id == "schedule-1"
 
         mock_app.state.scheduler.shutdown(wait=False)
+
+
+@pytest.mark.usefixtures("schedule_db_with_temp_dir")
+@pytest.mark.parametrize("enabled", [True, False])
+def test_next_digest_times(enabled):
+    """The next two times come from the cron, even while it is disabled."""
+    assert next_digest_times() is None
+
+    with Session(get_engine()) as session:
+        session.add(
+            ScheduleJobModel(
+                job_type="digest", cron_expression="0 8 * * mon", enabled=enabled
+            )
+        )
+        session.commit()
+
+    times = next_digest_times()
+    assert times is not None
+    upcoming, following = times
+    assert upcoming > datetime.now(UTC)
+    assert (upcoming.weekday(), upcoming.hour) == (0, 8)
+    assert (following.date() - upcoming.date()).days == 7

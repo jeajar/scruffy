@@ -14,7 +14,7 @@ export const Route = createFileRoute("/admin/jobs")({
   component: JobsPage,
 });
 
-const JOB_TYPES: JobType[] = ["process", "check"];
+const JOB_TYPES: JobType[] = ["process", "check", "digest"];
 
 function JobsPage() {
   const { schedules, error } = useSchedules();
@@ -26,7 +26,7 @@ function JobsPage() {
         {!schedules && error ? (
           <LoadError what="schedules" error={error} />
         ) : (
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {JOB_TYPES.map((jobType) =>
               schedules ? (
                 <JobCard

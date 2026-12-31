@@ -1,4 +1,4 @@
-"""Use case for running a check or process job and recording it."""
+"""Use case for running a job and recording it."""
 
 import asyncio
 import logging
@@ -11,10 +11,11 @@ from scruffy.use_cases.interfaces.job_run_repository_interface import (
     JobRunRepositoryInterface,
 )
 from scruffy.use_cases.process_media_use_case import ProcessMediaUseCase
+from scruffy.use_cases.send_digest_use_case import SendDigestUseCase
 
 logger = logging.getLogger(__name__)
 
-JOB_TYPES = ("check", "process")
+JOB_TYPES = ("check", "process", "digest")
 
 
 class RunJobUseCase:
@@ -24,12 +25,14 @@ class RunJobUseCase:
         self,
         check_use_case: CheckMediaRequestsUseCase,
         process_use_case: ProcessMediaUseCase,
+        digest_use_case: SendDigestUseCase,
         retention_calculator: RetentionCalculator,
         job_run_repository: JobRunRepositoryInterface,
         on_media_changed: Callable[[], None] | None = None,
     ):
         self.check_use_case = check_use_case
         self.process_use_case = process_use_case
+        self.digest_use_case = digest_use_case
         self.retention_calculator = retention_calculator
         self.job_run_repository = job_run_repository
         self.on_media_changed = on_media_changed
@@ -58,6 +61,8 @@ class RunJobUseCase:
                     ),
                     "failures": failures,
                 }
+            elif job_type == "digest":
+                summary = await self.digest_use_case.execute()
             else:
                 # Overlapping runs would send and delete twice
                 async with self._process_lock:

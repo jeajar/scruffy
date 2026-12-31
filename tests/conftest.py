@@ -28,6 +28,9 @@ from scruffy.domain.value_objects.request_status import RequestStatus
 from scruffy.domain.value_objects.retention_policy import RetentionPolicy
 from scruffy.use_cases.dtos.media_info_dto import MediaInfoDTO
 from scruffy.use_cases.dtos.request_dto import RequestDTO
+from scruffy.use_cases.interfaces.email_opt_out_repository_interface import (
+    EmailOptOutRepositoryInterface,
+)
 from scruffy.use_cases.interfaces.extension_repository_interface import (
     ExtensionRepositoryInterface,
 )
@@ -74,6 +77,14 @@ def mock_reminder_repository() -> Mock:
 def mock_notification_service() -> Mock:
     """Create a mock notification service with spec from interface."""
     return Mock(spec=NotificationServiceInterface)
+
+
+@pytest.fixture
+def mock_email_opt_outs() -> Mock:
+    """Create a mock of the emails people turned off. Nobody did by default."""
+    mock = Mock(spec=EmailOptOutRepositoryInterface)
+    mock.opted_out.return_value = set()
+    return mock
 
 
 @pytest.fixture

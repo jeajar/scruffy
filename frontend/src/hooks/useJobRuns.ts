@@ -16,7 +16,7 @@ const QUERY_KEY = ["admin", "jobs"];
 const POLL_MS = 2000;
 const MAX_WAIT_MS = 30 * 60_000;
 
-/** Past runs, newest first. Without a job type, runs of both jobs. */
+/** Past runs, newest first. Without a job type, runs of every job. */
 export function useJobRuns(
   page: number,
   pageSize: PageSize | 1,
