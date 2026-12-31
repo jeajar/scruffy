@@ -2,13 +2,15 @@
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
 
 from scruffy.domain.services.retention_calculator import RetentionCalculator
 from scruffy.domain.value_objects.email_kind import EmailKind
 from scruffy.domain.value_objects.media_status import MediaStatus
+from scruffy.domain.value_objects.retention_policy import RetentionPolicy
 from scruffy.use_cases.dtos.media_check_result_dto import (
+    CheckedRequestsDTO,
     MediaCheckResultDTO,
     ProcessingRequestDTO,
     RequestListDTO,
@@ -75,39 +77,32 @@ class CheckMediaRequestsUseCase:
         self,
         request_repository: RequestRepositoryInterface,
         media_repository: MediaRepositoryInterface,
-        extension_repository: ExtensionRepositoryInterface | None = None,
-        reminder_repository: ReminderRepositoryInterface | None = None,
-        notification_service: NotificationServiceInterface | None = None,
-        email_opt_outs: EmailOptOutRepositoryInterface | None = None,
+        extension_repository: ExtensionRepositoryInterface,
+        reminder_repository: ReminderRepositoryInterface,
+        notification_service: NotificationServiceInterface,
+        email_opt_outs: EmailOptOutRepositoryInterface,
+        get_policy: Callable[[], RetentionPolicy],
     ):
-        """Initialize with required repositories."""
+        """The policy is read once per call, so a run applies a single one."""
         self.request_repository = request_repository
         self.media_repository = media_repository
         self.extension_repository = extension_repository
         self.reminder_repository = reminder_repository
         self.notification_service = notification_service
         self.email_opt_outs = email_opt_outs
+        self.get_policy = get_policy
         logger.debug("Initialized CheckMediaRequestsUseCase")
 
-    async def execute_with_retention(
-        self,
-        retention_calculator: RetentionCalculator,
-        failures: list[dict] | None = None,
-    ) -> list[MediaCheckResultDTO]:
-        """Check all media requests and return DTOs with retention information.
-
-        Requests whose media lookup fails are left out of the result and, if a
-        failures list is given, appended to it.
-        """
+    async def execute(self) -> CheckedRequestsDTO:
+        """Apply the retention rules to every request with available media."""
         logger.info("Checking media requests with retention info")
         looked_up = await self._look_up(await self._approved(_AVAILABLE_STATUSES))
-        if failures is not None:
-            failures.extend(looked_up.failures)
-        return await self._evaluate(looked_up.available, retention_calculator)
+        return CheckedRequestsDTO(
+            results=await self._evaluate(looked_up.available),
+            failures=looked_up.failures,
+        )
 
-    async def list_requests(
-        self, retention_calculator: RetentionCalculator
-    ) -> RequestListDTO:
+    async def list_requests(self) -> RequestListDTO:
         """List every approved request, including those still processing.
 
         Processing requests are returned apart from the rest, so nothing that
@@ -131,7 +126,7 @@ class CheckMediaRequestsUseCase:
             else:
                 processing.append(ProcessingRequestDTO(dto, outcome))
         return RequestListDTO(
-            tracked=await self._evaluate(looked_up.available, retention_calculator),
+            tracked=await self._evaluate(looked_up.available),
             processing=processing,
             failures=failures,
         )
@@ -181,36 +176,29 @@ class CheckMediaRequestsUseCase:
         return result
 
     async def _evaluate(
-        self,
-        available: list[tuple[RequestDTO, MediaInfoDTO]],
-        retention_calculator: RetentionCalculator,
+        self, available: list[tuple[RequestDTO, MediaInfoDTO]]
     ) -> list[MediaCheckResultDTO]:
         """Apply the retention rules to requests with available media."""
-        # Extensions, and extension_days for the retention calculation
-        extended: dict[int, datetime] = {}
-        extension_days = 0
-        if self.extension_repository is not None:
-            extended, extension_days = await asyncio.gather(
-                asyncio.to_thread(self.extension_repository.get_extension_dates),
-                asyncio.to_thread(self.extension_repository.get_extension_days),
-            )
-
-        sent_at: dict[int, datetime] = {}
-        if self.reminder_repository is not None and available:
-            sent_at = await asyncio.to_thread(
+        (
+            policy,
+            extended,
+            extension_days,
+            sent_at,
+            notices_enabled,
+        ) = await asyncio.gather(
+            asyncio.to_thread(self.get_policy),
+            asyncio.to_thread(self.extension_repository.get_extension_dates),
+            asyncio.to_thread(self.extension_repository.get_extension_days),
+            asyncio.to_thread(
                 self.reminder_repository.get_reminder_dates,
                 [req.request_id for req, _ in available],
-            )
-
-        # Deletion waits for a reminder only if one can be sent and recorded
-        notices_enabled = (
-            self.reminder_repository is not None
-            and self.notification_service is not None
-            and await asyncio.to_thread(self.notification_service.is_enabled)
+            ),
+            # Deletion waits for a reminder only if one can be sent
+            asyncio.to_thread(self.notification_service.is_enabled),
         )
-
+        calculator = RetentionCalculator(policy)
         no_reminders: set[int] = set()
-        if notices_enabled and self.email_opt_outs is not None:
+        if notices_enabled:
             no_reminders = await asyncio.to_thread(
                 self.email_opt_outs.opted_out, EmailKind.REMINDER
             )
@@ -220,7 +208,7 @@ class CheckMediaRequestsUseCase:
             is_extended = req.request_id in extended
             notices = notices_enabled and bool(req.user_email)
             waived = req.user_id in no_reminders
-            retention = retention_calculator.evaluate(
+            retention = calculator.evaluate(
                 media,
                 extension_days=extension_days if is_extended else 0,
                 extended_at=extended.get(req.request_id),

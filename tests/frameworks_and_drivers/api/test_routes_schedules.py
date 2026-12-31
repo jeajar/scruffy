@@ -9,7 +9,12 @@ from fastapi.testclient import TestClient
 
 from scruffy.frameworks_and_drivers.api.app import create_app
 from scruffy.frameworks_and_drivers.api.auth import PlexUser, require_admin
-from scruffy.frameworks_and_drivers.database.database import reset_engine_for_testing
+from scruffy.frameworks_and_drivers.database.database import (
+    get_engine,
+    reset_engine_for_testing,
+)
+from scruffy.frameworks_and_drivers.scheduling.schedules import Schedules
+from scruffy.use_cases.dtos.media_check_result_dto import CheckedRequestsDTO
 from scruffy.use_cases.run_job_use_case import RunJobUseCase
 
 
@@ -30,8 +35,8 @@ def mock_container():
     """Create mock container for schedule tests."""
     container = Mock()
     container.check_media_requests_use_case = Mock()
-    container.check_media_requests_use_case.execute_with_retention = AsyncMock(
-        return_value=[]
+    container.check_media_requests_use_case.execute = AsyncMock(
+        return_value=CheckedRequestsDTO()
     )
     container.process_media_use_case = Mock()
     container.process_media_use_case.execute = AsyncMock(
@@ -43,19 +48,14 @@ def mock_container():
     )
     container.seerr_gateway = Mock()
     container.seerr_gateway.status = AsyncMock(return_value=True)
-    container.seerr_gateway.get_user_by_plex_id = AsyncMock(
-        return_value={"permissions": 2}
-    )
     container.radarr_gateway = Mock()
     container.radarr_gateway.status = AsyncMock(return_value=True)
     container.sonarr_gateway = Mock()
     container.sonarr_gateway.status = AsyncMock(return_value=True)
-    container.retention_calculator = Mock()
     container.run_job_use_case = RunJobUseCase(
         container.check_media_requests_use_case,
         container.process_media_use_case,
         Mock(),
-        container.retention_calculator,
         Mock(),
     )
     return container
@@ -96,6 +96,9 @@ def app_with_schedule_db(mock_container):
                     mock_settings.cors_origins = None
                     app = create_app()
                     app.state.container = mock_container
+                    mock_container.schedules = Schedules(
+                        get_engine(), mock_container.run_job_use_case.execute
+                    )
                     yield app
 
 
@@ -424,7 +427,7 @@ class TestRunScheduleNow:
     """Tests for POST /api/admin/schedules/{id}/run."""
 
     def test_run_schedule_now_check_calls_use_case(self, client, mock_container):
-        """Test run-now for check schedule calls execute_with_retention."""
+        """Test run-now for check schedule calls execute."""
         create_resp = client.post(
             "/api/admin/schedules",
             json={
@@ -443,9 +446,7 @@ class TestRunScheduleNow:
 
         # Background task runs - with TestClient we need to allow it to complete
         # TestClient runs background tasks after request
-        mock_container.check_media_requests_use_case.execute_with_retention.assert_called_once_with(
-            mock_container.retention_calculator, []
-        )
+        mock_container.check_media_requests_use_case.execute.assert_called_once_with()
         mock_container.process_media_use_case.execute.assert_not_called()
 
     def test_run_schedule_now_process_calls_use_case(self, client, mock_container):
@@ -467,7 +468,7 @@ class TestRunScheduleNow:
         assert data["job_type"] == "process"
 
         mock_container.process_media_use_case.execute.assert_called_once()
-        mock_container.check_media_requests_use_case.execute_with_retention.assert_not_called()
+        mock_container.check_media_requests_use_case.execute.assert_not_called()
 
     def test_run_schedule_now_not_found(self, client):
         """Test run-now for non-existent schedule returns 404."""
@@ -491,8 +492,4 @@ class TestRunScheduleNow:
 
         client.post(f"/api/admin/schedules/{schedule_id}/run")
 
-        assert any(
-            "Run-now job completed" in rec.message
-            for rec in caplog.records
-            if rec.name == "scruffy.frameworks_and_drivers.api.routes.schedules"
-        )
+        assert any("Check job completed" in rec.message for rec in caplog.records)

@@ -61,7 +61,6 @@ class TestContainerInitialization:
         assert container._check_use_case is not None
         assert container._send_reminder_use_case is not None
         assert container._delete_media_use_case is not None
-        assert container._retention_calculator is not None
         assert container._process_use_case is not None
 
 
@@ -75,7 +74,6 @@ class TestContainerProperties:
         assert container.check_media_requests_use_case == container._check_use_case
         assert container.process_media_use_case == container._process_use_case
         assert container.seerr_gateway == container._seerr_gateway
-        assert container.retention_calculator == container._retention_calculator
 
 
 class TestContainerDependencyWiring:
@@ -109,5 +107,5 @@ class TestContainerDependencyWiring:
         """Test container creates retention policy from settings."""
         container = Container()
 
-        assert container._retention_calculator.policy.retention_days == 30
-        assert container._retention_calculator.policy.reminder_days == 7
+        policy = container._check_use_case.get_policy()
+        assert (policy.retention_days, policy.reminder_days) == (30, 7)

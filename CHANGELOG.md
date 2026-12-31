@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `GET /api/media` returns `leaving_soon` for each request.
+- A clean-up, check or digest reads the retention settings once, so changing them during a run no longer applies to part of it.
+
+### Fixed
+- When Seerr cannot be reached, admin pages and extensions say so. They used to answer "Admin access required" and "Request not found".
+- Creating the same schedule twice at the same moment no longer causes a server error.
+
 ## [0.10.0] - 2026-12-30
 
 ### Added

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from scruffy.frameworks_and_drivers.api.app import FRONTEND_DIST, create_app
 from scruffy.frameworks_and_drivers.config.settings import settings
+from scruffy.use_cases.dtos.media_check_result_dto import CheckedRequestsDTO
 
 
 @pytest.fixture
@@ -15,8 +16,8 @@ def mock_container():
     """Create mock container for testing."""
     container = Mock()
     container.check_media_requests_use_case = Mock()
-    container.check_media_requests_use_case.execute_with_retention = AsyncMock(
-        return_value=[]
+    container.check_media_requests_use_case.execute = AsyncMock(
+        return_value=CheckedRequestsDTO()
     )
     container.process_media_use_case = Mock()
     container.process_media_use_case.execute = AsyncMock(
@@ -32,7 +33,6 @@ def mock_container():
     container.radarr_gateway.status = AsyncMock(return_value=True)
     container.sonarr_gateway = Mock()
     container.sonarr_gateway.status = AsyncMock(return_value=True)
-    container.retention_calculator = Mock()
     return container
 
 

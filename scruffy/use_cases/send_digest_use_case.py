@@ -5,7 +5,6 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 
-from scruffy.domain.services.retention_calculator import RetentionCalculator
 from scruffy.domain.value_objects.email_kind import EmailKind
 from scruffy.use_cases.check_media_requests_use_case import CheckMediaRequestsUseCase
 from scruffy.use_cases.dtos.digest_dto import DigestDTO, DigestItemDTO, UserDTO
@@ -37,7 +36,6 @@ class SendDigestUseCase:
     def __init__(
         self,
         check_use_case: CheckMediaRequestsUseCase,
-        retention_calculator: RetentionCalculator,
         user_repository: UserRepositoryInterface,
         email_opt_outs: EmailOptOutRepositoryInterface,
         deletion_log: DeletionLogRepositoryInterface,
@@ -46,7 +44,6 @@ class SendDigestUseCase:
         schedule_times: ScheduleTimes,
     ):
         self.check_use_case = check_use_case
-        self.retention_calculator = retention_calculator
         self.user_repository = user_repository
         self.email_opt_outs = email_opt_outs
         self.deletion_log = deletion_log
@@ -127,10 +124,7 @@ class SendDigestUseCase:
         if since is None:
             since = now - (following - next_digest)
 
-        failures: list[dict] = []
-        results = await self.check_use_case.execute_with_retention(
-            self.retention_calculator, failures
-        )
+        checked = await self.check_use_case.execute()
         # Same local calendar as reminders and the web UI
         today = date.today()
         leaving = [
@@ -141,7 +135,7 @@ class SendDigestUseCase:
                 date=today + timedelta(days=max(r.retention.days_left, 0)),
                 requester_email=r.request.user_email,
             )
-            for r in results
+            for r in checked.results
         ]
         deleted = [
             DigestItemDTO(
@@ -167,7 +161,7 @@ class SendDigestUseCase:
                 ),
                 deleted=deleted,
             ),
-            failures,
+            checked.failures,
         )
 
     def _last_period_end(self) -> datetime | None:

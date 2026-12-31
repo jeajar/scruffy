@@ -17,6 +17,11 @@ class RetentionResultDTO:
     reminder_sent: bool = False
     extension_days: int = 0  # what an extension adds, used or not
 
+    @property
+    def leaving_soon(self) -> bool:
+        """In its reminder window, or already due for deletion."""
+        return self.remind or self.delete
+
 
 @dataclass(frozen=True)
 class MediaCheckResultDTO:
@@ -25,6 +30,14 @@ class MediaCheckResultDTO:
     request: RequestDTO
     media: MediaInfoDTO
     retention: RetentionResultDTO
+
+
+@dataclass(frozen=True)
+class CheckedRequestsDTO:
+    """Requests retention applies to, and the ones that could not be looked up."""
+
+    results: list[MediaCheckResultDTO] = field(default_factory=list)
+    failures: list[dict] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

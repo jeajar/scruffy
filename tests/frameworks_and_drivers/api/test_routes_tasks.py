@@ -10,6 +10,7 @@ from scruffy.domain.value_objects.media_status import MediaStatus
 from scruffy.domain.value_objects.request_status import RequestStatus
 from scruffy.frameworks_and_drivers.api.app import create_app
 from scruffy.use_cases.dtos.media_check_result_dto import (
+    CheckedRequestsDTO,
     MediaCheckResultDTO,
     RetentionResultDTO,
 )
@@ -56,8 +57,8 @@ def mock_container(sample_media_check_result):
     """Create mock container for testing."""
     container = Mock()
     container.check_media_requests_use_case = Mock()
-    container.check_media_requests_use_case.execute_with_retention = AsyncMock(
-        return_value=[sample_media_check_result]
+    container.check_media_requests_use_case.execute = AsyncMock(
+        return_value=CheckedRequestsDTO([sample_media_check_result])
     )
     container.process_media_use_case = Mock()
     container.process_media_use_case.execute = AsyncMock(
@@ -69,12 +70,10 @@ def mock_container(sample_media_check_result):
     )
     container.seerr_gateway = Mock()
     container.seerr_gateway.status = AsyncMock(return_value=True)
-    container.retention_calculator = Mock()
     container.run_job_use_case = RunJobUseCase(
         container.check_media_requests_use_case,
         container.process_media_use_case,
         Mock(),
-        container.retention_calculator,
         Mock(),
     )
     return container
@@ -165,7 +164,7 @@ class TestCheckSyncTask:
 
     def test_check_failure_returns_error(self, client, mock_container):
         """Test that check failure returns error status."""
-        mock_container.check_media_requests_use_case.execute_with_retention = AsyncMock(
+        mock_container.check_media_requests_use_case.execute = AsyncMock(
             side_effect=Exception("Test error")
         )
 

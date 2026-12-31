@@ -3,8 +3,8 @@
 import asyncio
 import logging
 from collections.abc import Callable
+from typing import Literal, get_args
 
-from scruffy.domain.services.retention_calculator import RetentionCalculator
 from scruffy.use_cases.check_media_requests_use_case import CheckMediaRequestsUseCase
 from scruffy.use_cases.dtos.job_run_dto import JobResultDTO, JobRunDTO
 from scruffy.use_cases.interfaces.job_run_repository_interface import (
@@ -15,7 +15,8 @@ from scruffy.use_cases.send_digest_use_case import SendDigestUseCase
 
 logger = logging.getLogger(__name__)
 
-JOB_TYPES = ("check", "process", "digest")
+JobType = Literal["check", "process", "digest"]
+JOB_TYPES = get_args(JobType)
 
 
 class RunJobUseCase:
@@ -26,14 +27,12 @@ class RunJobUseCase:
         check_use_case: CheckMediaRequestsUseCase,
         process_use_case: ProcessMediaUseCase,
         digest_use_case: SendDigestUseCase,
-        retention_calculator: RetentionCalculator,
         job_run_repository: JobRunRepositoryInterface,
         on_media_changed: Callable[[], None] | None = None,
     ):
         self.check_use_case = check_use_case
         self.process_use_case = process_use_case
         self.digest_use_case = digest_use_case
-        self.retention_calculator = retention_calculator
         self.job_run_repository = job_run_repository
         self.on_media_changed = on_media_changed
         # ponytail: in-process lock; a CLI run alongside the API is not covered
@@ -50,16 +49,12 @@ class RunJobUseCase:
         results = []
         try:
             if job_type == "check":
-                failures: list[dict] = []
-                results = await self.check_use_case.execute_with_retention(
-                    self.retention_calculator, failures
-                )
+                checked = await self.check_use_case.execute()
+                results = checked.results
                 summary = {
                     "items_checked": len(results),
-                    "needing_attention": sum(
-                        1 for r in results if r.retention.remind or r.retention.delete
-                    ),
-                    "failures": failures,
+                    "needing_attention": sum(r.retention.leaving_soon for r in results),
+                    "failures": checked.failures,
                 }
             elif job_type == "digest":
                 summary = await self.digest_use_case.execute()

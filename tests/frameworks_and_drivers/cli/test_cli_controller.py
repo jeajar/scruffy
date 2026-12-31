@@ -7,6 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from scruffy.frameworks_and_drivers.cli.cli_controller import app
+from scruffy.use_cases.dtos.media_check_result_dto import CheckedRequestsDTO
 from scruffy.use_cases.run_job_use_case import RunJobUseCase
 
 
@@ -23,7 +24,6 @@ def mock_container():
     container.check_media_requests_use_case = Mock()
     container.process_media_use_case = Mock()
     container.seerr_gateway = Mock()
-    container.retention_calculator = Mock()
     container.run_job_use_case = Mock()
 
     async def run(job_type):
@@ -31,7 +31,6 @@ def mock_container():
             container.check_media_requests_use_case,
             container.process_media_use_case,
             Mock(),
-            container.retention_calculator,
             Mock(),
         )
         return await real.execute(job_type)
@@ -141,10 +140,9 @@ class TestCheckCommand:
             retention=retention_dto,
         )
 
-        mock_container.check_media_requests_use_case.execute_with_retention = AsyncMock(
-            return_value=[result_dto]
+        mock_container.check_media_requests_use_case.execute = AsyncMock(
+            return_value=CheckedRequestsDTO([result_dto])
         )
-        mock_container.retention_calculator = Mock()
 
         result = runner.invoke(app, ["check"])
 
@@ -162,10 +160,9 @@ class TestCheckCommand:
         """Test check command with no media results."""
         mock_get_container.return_value = mock_container
         mock_container.seerr_gateway.status = AsyncMock(return_value=True)
-        mock_container.check_media_requests_use_case.execute_with_retention = AsyncMock(
-            return_value=[]
+        mock_container.check_media_requests_use_case.execute = AsyncMock(
+            return_value=CheckedRequestsDTO()
         )
-        mock_container.retention_calculator = Mock()
 
         result = runner.invoke(app, ["check"])
 

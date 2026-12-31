@@ -39,3 +39,11 @@ _Avoid_: Summary, mass email, newsletter
 **Subscriber**:
 A person with access to the library who receives the digest. Everyone is one until they unsubscribe, which leaves their other emails alone.
 _Avoid_: Recipient, user
+
+**Schedule**:
+When a job runs by itself, as a cron expression that can be switched off. A job has at most one.
+_Avoid_: Trigger, cron job
+
+**Seerr account**:
+The person Seerr knows behind a Plex sign-in. Having one is what gives access to Scruffy.
+_Avoid_: Imported user, Plex user

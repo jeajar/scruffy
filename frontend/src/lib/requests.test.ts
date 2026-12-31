@@ -39,8 +39,7 @@ function item(
         ? null
         : {
             days_left: days,
-            remind: days > 0 && days <= 7,
-            delete: days <= 0,
+            leaving_soon: days <= 7,
             extended: extra.extended ?? false,
             reminder_sent: false,
           },

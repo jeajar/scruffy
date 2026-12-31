@@ -142,9 +142,9 @@ async def test_complete_workflow_check_remind_delete(_mock_settings, in_memory_e
                 container = Container()
 
                 # Execute check use case
-                results = await container.check_media_requests_use_case.execute_with_retention(
-                    container.retention_calculator
-                )
+                results = (
+                    await container.check_media_requests_use_case.execute()
+                ).results
 
                 assert len(results) == 1
                 result = results[0]

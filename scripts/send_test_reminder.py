@@ -26,9 +26,7 @@ logger = logging.getLogger(__name__)
 async def main() -> None:
     container = Container()
     try:
-        results = await container.check_media_requests_use_case.execute_with_retention(
-            container.retention_calculator
-        )
+        results = (await container.check_media_requests_use_case.execute()).results
         match = None
         for r in results:
             if TITLE_MATCH in r.media.title.lower():

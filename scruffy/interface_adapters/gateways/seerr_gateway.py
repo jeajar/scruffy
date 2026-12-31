@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 
 from scruffy.domain.value_objects.media_type import MediaType
 from scruffy.interface_adapters.gateways.poster import (
@@ -27,6 +28,18 @@ from scruffy.use_cases.interfaces.user_repository_interface import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Permission.ADMIN in Seerr's server/lib/permissions.ts
+_ADMIN_PERMISSION = 2
+
+
+@dataclass(frozen=True)
+class SeerrAccount:
+    """Someone Seerr knows, and so someone with access to the library."""
+
+    id: int
+    email: str | None
+    is_admin: bool
 
 
 class SeerrGateway(RequestRepositoryInterface, UserRepositoryInterface):
@@ -125,20 +138,18 @@ class SeerrGateway(RequestRepositoryInterface, UserRepositoryInterface):
         return all_requests
 
     async def get_request(self, request_id: int) -> RequestDTO | None:
-        """Fetch a single request by ID. Returns None if not found."""
+        """Fetch a single request by ID. Returns None if it does not exist."""
         base_url, headers = self._get_config()
         try:
             response = await self.http_client.get(
                 f"{base_url}/api/v1/request/{request_id}",
                 headers=headers,
             )
-            return RequestDTO.from_seerr_response(response)
-        except Exception as e:
-            logger.debug(
-                "Request not found or error fetching",
-                extra={"request_id": request_id, "error": str(e)},
-            )
-            return None
+        except HttpRequestError as e:
+            if e.status_code == 404:
+                return None
+            raise
+        return RequestDTO.from_seerr_response(response)
 
     async def get_media_details(
         self, tmdb_id: int, media_type: MediaType, seasons: list[int]
@@ -223,56 +234,19 @@ class SeerrGateway(RequestRepositoryInterface, UserRepositoryInterface):
             if "@" in (user.get("email") or "")
         ]
 
-    async def user_imported_by_plex_id(self, plex_user_id: int) -> bool:
-        """
-        Check if a Plex user is imported in Seerr (has access to our server).
+    async def find_account(self, plex_user_id: int) -> SeerrAccount | None:
+        """The account of a Plex user, or None if they were not imported.
 
-        Returns True if a user with the given plexId exists in Seerr, False otherwise.
-        Raises on Seerr API/connection errors so callers can fail closed.
+        Raises HttpRequestError if Seerr cannot answer: an outage says nothing
+        about who has access.
         """
         async for user in self._users():
             if user.get("plexId") == plex_user_id:
-                return True
-        return False
-
-    async def get_user_by_plex_id(self, plex_user_id: int) -> dict | None:
-        """
-        Get the Seerr user object for a Plex user ID.
-
-        Returns the user dict (with id, permissions, etc.) or None if not found.
-        Used to check admin/role from Seerr (e.g. permissions & ADMIN).
-        Returns None when Seerr is unreachable (connection/timeout errors).
-        """
-        try:
-            async for user in self._users():
-                if user.get("plexId") == plex_user_id:
-                    return user
-            return None
-        except HttpRequestError as e:
-            logger.warning(
-                "Seerr unreachable when resolving user by Plex ID",
-                extra={
-                    "plex_user_id": plex_user_id,
-                    "base_url": self._get_config()[0],
-                    "error": str(e),
-                },
-            )
-            return None
-
-    # Seerr Permission.ADMIN = 2 (from server/lib/permissions.ts)
-    ADMIN_PERMISSION = 2
-
-    @staticmethod
-    def is_seerr_admin(user: dict | None) -> bool:
-        """
-        Return True if the Seerr user has admin permission.
-
-        Seerr uses a permissions bitmask (see server/lib/permissions in Seerr).
-        ADMIN = 2 in Seerr's Permission enum.
-        """
-        if not user:
-            return False
-        perms = user.get("permissions", 0)
-        if isinstance(perms, int):
-            return (perms & SeerrGateway.ADMIN_PERMISSION) != 0
-        return False
+                permissions = user.get("permissions")
+                return SeerrAccount(
+                    id=user["id"],
+                    email=user.get("email"),
+                    is_admin=isinstance(permissions, int)
+                    and bool(permissions & _ADMIN_PERMISSION),
+                )
+        return None

@@ -32,8 +32,7 @@ export function useMedia(enabled: boolean) {
                     ...item.retention,
                     days_left: item.retention.days_left + list.extension_days,
                     extended: true,
-                    remind: false,
-                    delete: false,
+                    leaving_soon: false,
                   },
                 }
               : item

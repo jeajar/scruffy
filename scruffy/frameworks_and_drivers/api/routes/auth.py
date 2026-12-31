@@ -8,11 +8,13 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from scruffy.frameworks_and_drivers.api.auth import (
     SESSION_COOKIE_NAME,
     SESSION_MAX_AGE,
-    check_plex_pin,
+    PlexUser,
+    SignInProblem,
     create_plex_pin,
     create_session_token,
+    find_seerr_account,
+    sign_in,
     sign_pin,
-    verify_pin,
     verify_session_token,
 )
 from scruffy.frameworks_and_drivers.api.dependencies import ContainerDep
@@ -48,9 +50,33 @@ def _remember_pin(request: Request, response: Response, pin_id: int) -> None:
     )
 
 
-def _started_here(request: Request, pin_id: int) -> bool:
-    """PIN ids are guessable: without this, anyone could claim someone's sign-in."""
-    return verify_pin(pin_id, request.cookies.get(_pin_cookie(pin_id)))
+def _start_session(request: Request, response: Response, user: PlexUser) -> None:
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=create_session_token(user),
+        max_age=SESSION_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=_cookie_secure(request),
+    )
+
+
+def _public(user: PlexUser) -> dict:
+    return {
+        "id": user.id,
+        "username": user.username,
+        "email": user.email,
+        "thumb": user.thumb,
+    }
+
+
+# The login page translates "not_imported"
+_PROBLEM_TEXT = {
+    SignInProblem.OTHER_BROWSER: "This sign-in expired or was started in another browser. Please try again.",
+    SignInProblem.NOT_IMPORTED: "not_imported",
+    SignInProblem.PLEX_FAILED: "Failed to verify with Plex",
+    SignInProblem.SEERR_FAILED: "Failed to verify server access",
+}
 
 
 @router.get("/login", response_class=HTMLResponse)
@@ -104,132 +130,37 @@ async def create_pin(request: Request, response: Response):
 
 @router.get("/callback")
 async def auth_callback(request: Request, pin_id: int, container: ContainerDep):
-    """
-    Handle the auth callback after Plex authentication.
+    """Where Plex sends the browser after a sign-in."""
+    proof = request.cookies.get(_pin_cookie(pin_id))
+    outcome = await sign_in(pin_id, proof, container.seerr_gateway)
+    match outcome:
+        case SignInProblem.OTHER_BROWSER | SignInProblem.NOT_CLAIMED:
+            return RedirectResponse("/login?error=not_claimed", status_code=302)
+        case SignInProblem.NOT_IMPORTED:
+            return RedirectResponse("/login?error=not_imported", status_code=302)
+        case SignInProblem():
+            raise HTTPException(status_code=502, detail=_PROBLEM_TEXT[outcome])
 
-    Checks if the PIN has been claimed, then verifies the user is imported
-    in Seerr (has access to our Plex server) before creating a session.
-    """
-    if not _started_here(request, pin_id):
-        logger.warning("Callback for a PIN this browser did not start")
-        return RedirectResponse(url="/login?error=not_claimed", status_code=302)
-
-    try:
-        user = await check_plex_pin(pin_id)
-    except Exception as e:
-        logger.error("Failed to check Plex PIN", extra={"error": str(e)})
-        raise HTTPException(status_code=502, detail="Failed to verify with Plex")
-
-    if not user:
-        # PIN not yet claimed - redirect to SPA login with error
-        logger.debug("PIN not yet claimed", extra={"pin_id": pin_id})
-        return RedirectResponse(url="/login?error=not_claimed", status_code=302)
-
-    # Ensure user is imported in Seerr (has access to our Plex server)
-    try:
-        imported = await container.seerr_gateway.user_imported_by_plex_id(user.id)
-    except Exception as e:
-        logger.error(
-            "Failed to check Seerr for user",
-            extra={"error": str(e), "user_id": user.id},
-        )
-        raise HTTPException(
-            status_code=502,
-            detail="Failed to verify server access",
-        )
-    if not imported:
-        logger.warning(
-            "Plex user not imported in Seerr - denying login",
-            extra={"user_id": user.id, "username": user.username},
-        )
-        return RedirectResponse(
-            url="/login?error=not_imported",
-            status_code=302,
-        )
-
-    # Create session and redirect to SPA completion page (closes popup or redirects to app)
-    session_token = create_session_token(user)
-
+    # The SPA page closes the popup or goes on to the app
     response = RedirectResponse(url="/login/complete", status_code=302)
-    response.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=session_token,
-        max_age=SESSION_MAX_AGE,
-        httponly=True,
-        samesite="lax",
-        secure=_cookie_secure(request),
-    )
-
-    logger.info(
-        "User authenticated via Plex",
-        extra={"user_id": user.id, "username": user.username},
-    )
-
+    _start_session(request, response, outcome)
     return response
 
 
 @router.post("/check-pin")
-async def check_pin(request: Request, pin_id: int, container: ContainerDep):
-    """
-    API endpoint to check if a PIN has been claimed.
-
-    Used by the login page to poll for authentication status.
-    Only authorizes if the Plex user is imported in Seerr (server access).
-    """
-    if not _started_here(request, pin_id):
-        logger.warning("Check of a PIN this browser did not start")
-        return {
-            "authenticated": False,
-            "error": "This sign-in expired or was started in another browser. Please try again.",
-        }
-
-    try:
-        user = await check_plex_pin(pin_id)
-    except Exception as e:
-        logger.error("Failed to check Plex PIN", extra={"error": str(e)})
-        return {"authenticated": False, "error": "Failed to verify with Plex"}
-
-    if not user:
+async def check_pin(
+    request: Request, response: Response, pin_id: int, container: ContainerDep
+):
+    """Polled by the login page. Starts the session once the PIN is claimed."""
+    proof = request.cookies.get(_pin_cookie(pin_id))
+    outcome = await sign_in(pin_id, proof, container.seerr_gateway)
+    if outcome is SignInProblem.NOT_CLAIMED:
         return {"authenticated": False}
+    if isinstance(outcome, SignInProblem):
+        return {"authenticated": False, "error": _PROBLEM_TEXT[outcome]}
 
-    # Ensure user is imported in Seerr (has access to our Plex server)
-    try:
-        imported = await container.seerr_gateway.user_imported_by_plex_id(user.id)
-    except Exception as e:
-        logger.error(
-            "Failed to check Seerr for user",
-            extra={"error": str(e), "user_id": user.id},
-        )
-        return {"authenticated": False, "error": "Failed to verify server access"}
-    if not imported:
-        logger.warning(
-            "Plex user not imported in Seerr - denying login",
-            extra={"user_id": user.id, "username": user.username},
-        )
-        return {"authenticated": False, "error": "not_imported"}
-
-    # Create session token and set cookie so session is established by server (works across origins)
-    session_token = create_session_token(user)
-
-    content = {
-        "authenticated": True,
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "email": user.email,
-            "thumb": user.thumb,
-        },
-    }
-    response = JSONResponse(content=content)
-    response.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=session_token,
-        max_age=SESSION_MAX_AGE,
-        httponly=True,
-        samesite="lax",
-        secure=_cookie_secure(request),
-    )
-    return response
+    _start_session(request, response, outcome)
+    return {"authenticated": True, "user": _public(outcome)}
 
 
 @router.get("/close")
@@ -252,8 +183,6 @@ async def logout():
 @router.post("/logout")
 async def logout_api():
     """Log out and clear the session (JSON API)."""
-    from fastapi.responses import JSONResponse
-
     response = JSONResponse(content={"success": True})
     response.delete_cookie(SESSION_COOKIE_NAME)
     logger.info("User logged out via API")
@@ -263,8 +192,6 @@ async def logout_api():
 @router.get("/status")
 async def auth_status(request: Request, container: ContainerDep):
     """Check current authentication status. Includes isAdmin from Seerr when authenticated."""
-    from scruffy.interface_adapters.gateways.seerr_gateway import SeerrGateway
-
     session_token = request.cookies.get(SESSION_COOKIE_NAME)
 
     if not session_token:
@@ -274,16 +201,13 @@ async def auth_status(request: Request, container: ContainerDep):
     if not user:
         return {"authenticated": False}
 
-    seerr_user = await container.seerr_gateway.get_user_by_plex_id(user.id)
-    is_admin = SeerrGateway.is_seerr_admin(seerr_user)
+    try:
+        account = await find_seerr_account(container, user.id)
+    except HTTPException:
+        account = None  # Still signed in while Seerr is down, but not as an admin
 
     return {
         "authenticated": True,
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "email": user.email,
-            "thumb": user.thumb,
-        },
-        "isAdmin": is_admin,
+        "user": _public(user),
+        "isAdmin": account is not None and account.is_admin,
     }

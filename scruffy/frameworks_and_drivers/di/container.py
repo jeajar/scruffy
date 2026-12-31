@@ -2,9 +2,8 @@
 
 import logging
 from collections.abc import Callable
+from functools import partial
 
-from scruffy.domain.services.retention_calculator import RetentionCalculator
-from scruffy.frameworks_and_drivers.api.scheduler import next_digest_times
 from scruffy.frameworks_and_drivers.database.database import get_engine
 from scruffy.frameworks_and_drivers.database.digest_stores import (
     DeletionLogStore,
@@ -23,6 +22,7 @@ from scruffy.frameworks_and_drivers.database.settings_store import (
 )
 from scruffy.frameworks_and_drivers.email.fastmail_client import FastMailClient
 from scruffy.frameworks_and_drivers.http.http_client import HttpClient
+from scruffy.frameworks_and_drivers.scheduling.schedules import Schedules
 from scruffy.interface_adapters.gateways.media_repository_composite import (
     MediaRepositoryComposite,
 )
@@ -87,6 +87,7 @@ class Container:
             self._reminder_store,
             self._notification_service,
             self._email_opt_outs,
+            get_retention_policy,
         )
         self._send_reminder_use_case = SendReminderUseCase(
             self._reminder_store, self._notification_service, self._email_opt_outs
@@ -104,31 +105,32 @@ class Container:
             self._seerr_gateway,
         )
 
-        self._retention_calculator = RetentionCalculator(get_retention_policy)
-
         self._process_use_case = ProcessMediaUseCase(
             self._check_use_case,
             self._send_reminder_use_case,
             self._delete_media_use_case,
-            get_retention_policy,
+        )
+
+        self._schedules = Schedules(
+            self._database_engine,
+            # Looked up late: the digest job needs the schedules in turn
+            lambda job_type: self._run_job_use_case.execute(job_type),
         )
 
         self._send_digest_use_case = SendDigestUseCase(
             self._check_use_case,
-            self._retention_calculator,
             self._seerr_gateway,
             self._email_opt_outs,
             self._deletion_log,
             self._job_run_store,
             self._notification_service,
-            next_digest_times,
+            partial(self._schedules.next_times, "digest"),
         )
 
         self._run_job_use_case = RunJobUseCase(
             self._check_use_case,
             self._process_use_case,
             self._send_digest_use_case,
-            self._retention_calculator,
             self._job_run_store,
             on_media_changed,
         )
@@ -188,9 +190,9 @@ class Container:
         return self._sonarr_gateway
 
     @property
-    def retention_calculator(self) -> RetentionCalculator:
-        """Get retention calculator."""
-        return self._retention_calculator
+    def schedules(self) -> Schedules:
+        """Get the schedules."""
+        return self._schedules
 
     @property
     def request_extension_use_case(self) -> RequestExtensionUseCase:

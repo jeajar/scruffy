@@ -54,10 +54,10 @@ export function RetentionBadge({
   retention: MediaItem["retention"];
 }) {
   if (!retention) return <Badge variant="processing">Processing</Badge>;
-  const { days_left, remind } = retention;
+  const { days_left, leaving_soon } = retention;
   if (days_left <= 0) return <Badge variant="danger">Due for deletion</Badge>;
   return (
-    <Badge variant={remind ? "warning" : "safe"}>
+    <Badge variant={leaving_soon ? "warning" : "safe"}>
       {days_left} {days_left === 1 ? "day" : "days"} left
     </Badge>
   );

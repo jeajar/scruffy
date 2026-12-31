@@ -17,6 +17,7 @@ from scruffy.frameworks_and_drivers.api.auth import (
 )
 from scruffy.frameworks_and_drivers.database.email_opt_out_store import EmailOptOutStore
 from scruffy.frameworks_and_drivers.utils.signing import digest_token
+from scruffy.interface_adapters.gateways.seerr_gateway import SeerrAccount
 
 SUBSCRIPTION = "/api/digest/subscription"
 PREFERENCES = "/api/email-preferences"
@@ -35,8 +36,8 @@ def container():
     )
     SQLModel.metadata.create_all(engine)
     container.email_opt_outs = EmailOptOutStore(engine)
-    container.seerr_gateway.get_user_by_plex_id = AsyncMock(
-        return_value={"id": 5, "email": "me@seerr.com", "permissions": 2}
+    container.seerr_gateway.find_account = AsyncMock(
+        return_value=SeerrAccount(id=5, email="me@seerr.com", is_admin=True)
     )
     container.send_digest_use_case.preview = AsyncMock(return_value=True)
     return container
@@ -155,8 +156,7 @@ def test_preview_reports_why_it_failed(signed_in, container):
 
 
 def test_preview_is_for_admins(signed_in, container):
-    container.seerr_gateway.get_user_by_plex_id.return_value = {
-        "id": 5,
-        "permissions": 0,
-    }
+    container.seerr_gateway.find_account.return_value = SeerrAccount(
+        id=5, email=None, is_admin=False
+    )
     assert signed_in.post("/api/admin/digest/preview").status_code == 403

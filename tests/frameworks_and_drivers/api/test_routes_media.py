@@ -77,7 +77,6 @@ def mock_container(sample_media_check_result):
     container.process_media_use_case = Mock()
     container.seerr_gateway = Mock()
     container.seerr_gateway.status = AsyncMock(return_value=True)
-    container.retention_calculator = Mock()
     return container
 
 
@@ -303,7 +302,7 @@ class TestMediaListCache:
     async def test_overtaken_refresh_is_not_kept(self, sample_media_check_result):
         release = asyncio.Event()
 
-        async def slow(_):
+        async def slow():
             await release.wait()
             return RequestListDTO([sample_media_check_result], [])
 

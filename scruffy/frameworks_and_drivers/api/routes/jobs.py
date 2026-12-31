@@ -4,13 +4,13 @@ import asyncio
 import logging
 from dataclasses import asdict
 from datetime import datetime
-from typing import Literal
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from scruffy.frameworks_and_drivers.api.auth import AdminUser
 from scruffy.frameworks_and_drivers.api.dependencies import ContainerDep
+from scruffy.use_cases.run_job_use_case import JobType
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ async def list_job_runs(
     container: ContainerDep,
     page: int = Query(default=1, ge=1),
     page_size: int | None = Query(default=25, ge=0),
-    job_type: Literal["check", "process", "digest"] | None = None,
+    job_type: JobType | None = None,
 ) -> PaginatedJobRunResponse:
     """List job runs, newest first. Admin only."""
     normalized_page_size: int | None = None if page_size == 0 else page_size

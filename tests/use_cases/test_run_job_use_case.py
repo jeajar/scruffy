@@ -5,17 +5,16 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from scruffy.use_cases.dtos.media_check_result_dto import CheckedRequestsDTO
 from scruffy.use_cases.run_job_use_case import RunJobUseCase
 
 
 def _use_case(process, on_media_changed=None):
     check = Mock()
-    check.execute_with_retention = AsyncMock(return_value=[])
+    check.execute = AsyncMock(return_value=CheckedRequestsDTO())
     process_use_case = Mock()
     process_use_case.execute = process
-    return RunJobUseCase(
-        check, process_use_case, Mock(), Mock(), Mock(), on_media_changed
-    )
+    return RunJobUseCase(check, process_use_case, Mock(), Mock(), on_media_changed)
 
 
 @pytest.mark.asyncio

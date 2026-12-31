@@ -1,5 +1,6 @@
 """Tests for auth routes (login, pin, callback, check-pin, close, logout, status)."""
 
+from dataclasses import replace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -11,6 +12,12 @@ from scruffy.frameworks_and_drivers.api.auth import (
     create_session_token,
     sign_pin,
 )
+from scruffy.interface_adapters.gateways.seerr_gateway import SeerrAccount
+from scruffy.interface_adapters.interfaces.http_client_interface import (
+    HttpRequestError,
+)
+
+ADMIN = SeerrAccount(id=5, email="test@example.com", is_admin=True)
 
 
 @pytest.fixture
@@ -27,13 +34,10 @@ def plex_user():
 
 @pytest.fixture
 def mock_container(plex_user):  # noqa: ARG001
-    """Mock container with seerr_gateway.user_imported_by_plex_id and get_user_by_plex_id."""
+    """Mock container whose Seerr knows the user as an admin."""
     container = Mock()
     container.seerr_gateway = Mock()
-    container.seerr_gateway.user_imported_by_plex_id = AsyncMock(return_value=True)
-    container.seerr_gateway.get_user_by_plex_id = AsyncMock(
-        return_value={"plexId": 42, "permissions": 2}
-    )
+    container.seerr_gateway.find_account = AsyncMock(return_value=ADMIN)
     return container
 
 
@@ -73,7 +77,8 @@ class TestPinOwnership:
         with (
             patch(f"{routes}.create_plex_pin", AsyncMock(return_value=pin)),
             patch(
-                f"{routes}.check_plex_pin", AsyncMock(return_value=plex_user)
+                "scruffy.frameworks_and_drivers.api.auth.check_plex_pin",
+                AsyncMock(return_value=plex_user),
             ) as plex,
         ):
             victim.request(*start)
@@ -98,40 +103,36 @@ class TestAuthCallback:
     def test_callback_redirects_when_pin_not_claimed(self, client, mock_container):
         """When PIN not claimed, redirect to login with error=not_claimed."""
         with patch(
-            "scruffy.frameworks_and_drivers.api.routes.auth.check_plex_pin",
+            "scruffy.frameworks_and_drivers.api.auth.check_plex_pin",
             new_callable=AsyncMock,
             return_value=None,
         ):
             response = client.get("/auth/callback?pin_id=123", follow_redirects=False)
         assert response.status_code == 302
         assert "not_claimed" in response.headers["location"]
-        mock_container.seerr_gateway.user_imported_by_plex_id.assert_not_called()
+        mock_container.seerr_gateway.find_account.assert_not_called()
 
     def test_callback_redirects_when_user_not_imported_in_seerr(
         self, client, mock_container, plex_user
     ):
         """When user is not imported in Seerr, redirect with error=not_imported."""
-        mock_container.seerr_gateway.user_imported_by_plex_id = AsyncMock(
-            return_value=False
-        )
+        mock_container.seerr_gateway.find_account = AsyncMock(return_value=None)
         with patch(
-            "scruffy.frameworks_and_drivers.api.routes.auth.check_plex_pin",
+            "scruffy.frameworks_and_drivers.api.auth.check_plex_pin",
             new_callable=AsyncMock,
             return_value=plex_user,
         ):
             response = client.get("/auth/callback?pin_id=123", follow_redirects=False)
         assert response.status_code == 302
         assert "not_imported" in response.headers["location"]
-        mock_container.seerr_gateway.user_imported_by_plex_id.assert_called_once_with(
-            42
-        )
+        mock_container.seerr_gateway.find_account.assert_called_once_with(42)
 
     def test_callback_creates_session_when_user_imported(
         self, client, mock_container, plex_user
     ):
         """When user is imported in Seerr, create session and redirect to SPA completion page."""
         with patch(
-            "scruffy.frameworks_and_drivers.api.routes.auth.check_plex_pin",
+            "scruffy.frameworks_and_drivers.api.auth.check_plex_pin",
             new_callable=AsyncMock,
             return_value=plex_user,
         ):
@@ -139,19 +140,17 @@ class TestAuthCallback:
         assert response.status_code == 302
         assert response.headers["location"] == "/login/complete"
         assert "scruffy_session" in response.headers.get("set-cookie", "")
-        mock_container.seerr_gateway.user_imported_by_plex_id.assert_called_once_with(
-            42
-        )
+        mock_container.seerr_gateway.find_account.assert_called_once_with(42)
 
     def test_callback_502_when_seerr_check_fails(
         self, client, mock_container, plex_user
     ):
         """When Seerr user check raises, return 502."""
-        mock_container.seerr_gateway.user_imported_by_plex_id = AsyncMock(
+        mock_container.seerr_gateway.find_account = AsyncMock(
             side_effect=Exception("Seerr unreachable")
         )
         with patch(
-            "scruffy.frameworks_and_drivers.api.routes.auth.check_plex_pin",
+            "scruffy.frameworks_and_drivers.api.auth.check_plex_pin",
             new_callable=AsyncMock,
             return_value=plex_user,
         ):
@@ -162,7 +161,7 @@ class TestAuthCallback:
     def test_callback_502_when_plex_pin_check_fails(self, client):
         """When check_plex_pin raises, return 502."""
         with patch(
-            "scruffy.frameworks_and_drivers.api.routes.auth.check_plex_pin",
+            "scruffy.frameworks_and_drivers.api.auth.check_plex_pin",
             new_callable=AsyncMock,
             side_effect=Exception("Plex unreachable"),
         ):
@@ -177,7 +176,7 @@ class TestCheckPin:
     def test_check_pin_not_authenticated_when_pin_not_claimed(self, client):
         """When PIN not claimed, return authenticated False."""
         with patch(
-            "scruffy.frameworks_and_drivers.api.routes.auth.check_plex_pin",
+            "scruffy.frameworks_and_drivers.api.auth.check_plex_pin",
             new_callable=AsyncMock,
             return_value=None,
         ):
@@ -190,11 +189,9 @@ class TestCheckPin:
         self, client, mock_container, plex_user
     ):
         """When user not imported in Seerr, return authenticated False and error."""
-        mock_container.seerr_gateway.user_imported_by_plex_id = AsyncMock(
-            return_value=False
-        )
+        mock_container.seerr_gateway.find_account = AsyncMock(return_value=None)
         with patch(
-            "scruffy.frameworks_and_drivers.api.routes.auth.check_plex_pin",
+            "scruffy.frameworks_and_drivers.api.auth.check_plex_pin",
             new_callable=AsyncMock,
             return_value=plex_user,
         ):
@@ -209,7 +206,7 @@ class TestCheckPin:
     ):
         """When user is imported in Seerr, return authenticated True and session."""
         with patch(
-            "scruffy.frameworks_and_drivers.api.routes.auth.check_plex_pin",
+            "scruffy.frameworks_and_drivers.api.auth.check_plex_pin",
             new_callable=AsyncMock,
             return_value=plex_user,
         ):
@@ -222,19 +219,17 @@ class TestCheckPin:
         # The session is only in the HttpOnly cookie, out of reach of scripts
         assert "session_token" not in data
         assert "HttpOnly" in response.headers["set-cookie"]
-        mock_container.seerr_gateway.user_imported_by_plex_id.assert_called_once_with(
-            42
-        )
+        mock_container.seerr_gateway.find_account.assert_called_once_with(42)
 
     def test_check_pin_error_when_seerr_check_fails(
         self, client, mock_container, plex_user
     ):
         """When Seerr user check raises, return authenticated False and error."""
-        mock_container.seerr_gateway.user_imported_by_plex_id = AsyncMock(
+        mock_container.seerr_gateway.find_account = AsyncMock(
             side_effect=Exception("Seerr unreachable")
         )
         with patch(
-            "scruffy.frameworks_and_drivers.api.routes.auth.check_plex_pin",
+            "scruffy.frameworks_and_drivers.api.auth.check_plex_pin",
             new_callable=AsyncMock,
             return_value=plex_user,
         ):
@@ -247,7 +242,7 @@ class TestCheckPin:
     def test_check_pin_error_when_plex_pin_check_fails(self, client):
         """When check_plex_pin raises, return authenticated False and error."""
         with patch(
-            "scruffy.frameworks_and_drivers.api.routes.auth.check_plex_pin",
+            "scruffy.frameworks_and_drivers.api.auth.check_plex_pin",
             new_callable=AsyncMock,
             side_effect=Exception("Plex unreachable"),
         ):
@@ -378,9 +373,7 @@ class TestAuthStatus:
     def test_status_authenticated_with_admin(self, client, mock_container, plex_user):
         """When valid session and user is Seerr admin, return isAdmin True."""
         session_token = create_session_token(plex_user)
-        mock_container.seerr_gateway.get_user_by_plex_id = AsyncMock(
-            return_value={"plexId": 42, "permissions": 2}
-        )
+        mock_container.seerr_gateway.find_account = AsyncMock(return_value=ADMIN)
         response = client.get(
             "/auth/status",
             cookies={"scruffy_session": session_token},
@@ -397,8 +390,8 @@ class TestAuthStatus:
     ):
         """When valid session and user is not Seerr admin, return isAdmin False."""
         session_token = create_session_token(plex_user)
-        mock_container.seerr_gateway.get_user_by_plex_id = AsyncMock(
-            return_value={"plexId": 42, "permissions": 0}
+        mock_container.seerr_gateway.find_account = AsyncMock(
+            return_value=replace(ADMIN, is_admin=False)
         )
         response = client.get(
             "/auth/status",
@@ -415,7 +408,7 @@ class TestAuthStatus:
     ):
         """When valid session but Seerr returns None, isAdmin is False."""
         session_token = create_session_token(plex_user)
-        mock_container.seerr_gateway.get_user_by_plex_id = AsyncMock(return_value=None)
+        mock_container.seerr_gateway.find_account = AsyncMock(return_value=None)
         response = client.get(
             "/auth/status",
             cookies={"scruffy_session": session_token},
@@ -424,3 +417,31 @@ class TestAuthStatus:
         data = response.json()
         assert data["authenticated"] is True
         assert data["isAdmin"] is False
+
+
+class TestSeerrOutage:
+    """Seerr being down is not the same as having no access."""
+
+    @pytest.fixture
+    def signed_in(self, client, mock_container, plex_user):
+        mock_container.seerr_gateway.find_account = AsyncMock(
+            side_effect=HttpRequestError("connection refused")
+        )
+        client.cookies.set("scruffy_session", create_session_token(plex_user))
+        return client
+
+    def test_admin_pages_say_so(self, signed_in):
+        response = signed_in.get("/api/admin/settings")
+        assert response.status_code == 503
+        assert response.json()["detail"] == "Could not reach Seerr"
+
+    def test_still_signed_in(self, signed_in):
+        data = signed_in.get("/auth/status").json()
+        assert (data["authenticated"], data["isAdmin"]) == (True, False)
+
+    def test_extension_says_so(self, signed_in, mock_container):
+        mock_container.request_extension_use_case.execute = AsyncMock(
+            side_effect=HttpRequestError("connection refused")
+        )
+        response = signed_in.post("/api/requests/1/extend")
+        assert response.status_code == 503
