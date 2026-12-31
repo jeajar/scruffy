@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-30
+
+### Fixed
+- Missing specials no longer keep a request in "Processing" forever. When regular seasons were requested too, only their episodes decide when the retention period starts. Requests that were stuck this way may be due right away: people who get reminders are reminded first, but anyone who does not has theirs deleted at the next clean-up.
+
 ## [0.10.1] - 2026-12-30
 
 ### Changed
